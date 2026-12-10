@@ -1,0 +1,228 @@
+import {
+  baseline,
+  cleanLink,
+  coreCategoryIds,
+  coreDirectionSlugs,
+  corePlatformIds,
+  coreProductIds,
+  deleteRecord,
+  loadState,
+  publicationFrom,
+  rebuild,
+  saveRecord
+} from "../lib/content.js";
+import { importPublication } from "../lib/import.js";
+import { articleMain } from "../lib/html.js";
+import { applyShell } from "../lib/shell.js";
+import { SYSTEM_PAGES } from "../lib/defaults.js";
+
+function json(body, status = 200) {
+  return Response.json(body, { status, headers: { "cache-control": "no-store" } });
+}
+
+function database(env) {
+  if (!env.DB) return json({ error: "База D1 ещё не подключена. Публичные страницы при этом не меняются." }, 503);
+  return null;
+}
+
+function text(value, max) {
+  return String(value ?? "").trim().slice(0, max);
+}
+
+export async function onRequest(context) {
+  const { request, env } = context;
+  const parts = [].concat(context.params.path || []).filter(Boolean);
+  const [resource, id, action] = parts;
+  const method = request.method.toUpperCase();
+
+  if (method === "GET" && resource === "session") return json({ email: context.data.admin });
+  if (method === "GET" && resource === "content") return json(await loadState(env));
+
+  if (method === "POST" && resource === "import") {
+    const body = await request.json().catch(() => null);
+    return json(await importPublication(body?.url));
+  }
+
+  const missing = database(env);
+  if (missing) return missing;
+  const state = await loadState(env);
+
+  if (method === "PUT" && resource === "pages" && SYSTEM_PAGES.includes(id)) {
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object" || Array.isArray(body) || JSON.stringify(body).length > 50000) return json({ error: "Нет данных." }, 400);
+    await saveRecord(env, { id, kind: "page", status: "published", position: 0, body });
+    await rebuild(env, request);
+    return json({ ok: true });
+  }
+
+  if (method === "PUT" && resource === "directions" && id) {
+    const body = await request.json().catch(() => null);
+    const current = state.directions.find((item) => item.slug === id);
+    if (!current || !body) return json({ error: "Направление не найдено." }, 404);
+    await saveRecord(env, {
+      id,
+      kind: "direction",
+      status: body.status === "hidden" ? "hidden" : "published",
+      position: current.position,
+      body: {
+        slug: id,
+        title: text(body.title, 160),
+        summary: text(body.summary, 500),
+        tasks: text(body.tasks, 2000),
+        approach: text(body.approach, 2000)
+      }
+    });
+    await rebuild(env, request);
+    return json({ ok: true });
+  }
+
+  if (method === "PUT" && resource === "products" && id) {
+    const body = await request.json().catch(() => null);
+    const current = state.products.find((item) => item.id === id);
+    if (!current || !body) return json({ error: "Продукт не найден." }, 404);
+    const href = cleanLink(body.href);
+    if (body.href && href === null) return json({ error: "Ссылка продукта должна быть публичным HTTPS-адресом или пустой." }, 400);
+    await saveRecord(env, {
+      id,
+      kind: "product",
+      status: body.status === "hidden" ? "hidden" : "published",
+      position: current.position,
+      body: {
+        name: text(body.name, 160),
+        category: text(body.category, 160),
+        status: text(body.statusText || current.status, 160),
+        summary: text(body.summary, 2000),
+        href: href || "",
+        linkLabel: href ? text(body.linkLabel || "Репозиторий", 80) : ""
+      }
+    });
+    await rebuild(env, request);
+    return json({ ok: true });
+  }
+
+  if (method === "PUT" && resource === "platforms" && id) {
+    const body = await request.json().catch(() => null);
+    const current = state.platforms.find((item) => item.id === id);
+    if (!current || !body) return json({ error: "Площадка не найдена." }, 404);
+    const href = cleanLink(body.href);
+    if (!href) return json({ error: "Нужна публичная HTTPS-ссылка." }, 400);
+    await saveRecord(env, {
+      id,
+      kind: "platform",
+      status: body.status === "hidden" ? "hidden" : "published",
+      position: current.position,
+      body: { name: text(body.name, 80), href }
+    });
+    await rebuild(env, request);
+    return json({ ok: true });
+  }
+
+  if (method === "POST" && resource === "platforms") {
+    const body = await request.json().catch(() => null);
+    const href = cleanLink(body?.href);
+    const name = text(body?.name, 80);
+    if (!name || !href) return json({ error: "Нужны название и публичная HTTPS-ссылка." }, 400);
+    const id = crypto.randomUUID();
+    await saveRecord(env, { id, kind: "platform", status: "published", position: state.platforms.length, body: { name, href } });
+    await rebuild(env, request);
+    return json({ ok: true, id });
+  }
+
+  if (method === "DELETE" && resource === "platforms" && id) {
+    if (corePlatformIds.has(id)) return json({ error: "Основную площадку нельзя удалить. Её можно скрыть." }, 403);
+    await deleteRecord(env, id);
+    await rebuild(env, request);
+    return json({ ok: true });
+  }
+
+  if (method === "POST" && resource === "categories") {
+    const body = await request.json().catch(() => null);
+    const categoryId = text(body?.id, 40).toLowerCase();
+    const title = text(body?.title, 80);
+    if (!/^[a-z0-9-]{2,40}$/.test(categoryId)) return json({ error: "Идентификатор категории: латиница и дефис." }, 400);
+    if (!title) return json({ error: "Нужно название категории." }, 400);
+    const existing = state.categories.find((item) => item.id === categoryId);
+    await saveRecord(env, {
+      id: categoryId,
+      kind: "category",
+      status: "published",
+      position: existing ? existing.position : state.categories.length,
+      body: { title, text: text(body?.text, 400) }
+    });
+    await rebuild(env, request);
+    return json({ ok: true });
+  }
+
+  if (method === "DELETE" && resource === "categories" && id) {
+    if (coreCategoryIds.has(id)) return json({ error: "Основную категорию нельзя удалить." }, 403);
+    if (state.publications.some((item) => item.category === id)) return json({ error: "Категория используется в публикации." }, 409);
+    await deleteRecord(env, id);
+    await rebuild(env, request);
+    return json({ ok: true });
+  }
+
+  if (method === "POST" && resource === "publications" && !id) {
+    const body = await request.json().catch(() => null);
+    const record = publicationFrom(body || {}, crypto.randomUUID());
+    if (record.error) return json({ error: record.error }, 400);
+    if (state.publications.some((item) => item.slug === record.body.slug)) return json({ error: "Такой адрес публикации уже есть." }, 409);
+    await saveRecord(env, record);
+    await rebuild(env, request);
+    return json({ ok: true, id: record.id });
+  }
+
+  if (method === "PUT" && resource === "publications" && id && !action) {
+    const body = await request.json().catch(() => null);
+    const record = publicationFrom(body || {}, id);
+    if (record.error) return json({ error: record.error }, 400);
+    if (state.publications.some((item) => item.slug === record.body.slug && item.id !== id)) return json({ error: "Такой адрес публикации уже есть." }, 409);
+    await saveRecord(env, record);
+    await rebuild(env, request);
+    return json({ ok: true });
+  }
+
+  if (method === "POST" && resource === "publications" && id && action === "preview") {
+    const body = await request.json().catch(() => null);
+    const record = publicationFrom({ ...body, status: "draft" }, id || "preview");
+    if (record.error) return json({ error: record.error }, 400);
+    const previewState = { ...state, publications: state.publications };
+    const shellResponse = await env.ASSETS.fetch(new URL("/publications/", request.url));
+    const html = applyShell(await shellResponse.text(), {
+      path: `/publications/${record.body.slug}/`,
+      shell: "/publications/",
+      title: `${record.body.title} — предпросмотр`,
+      description: record.body.summary,
+      main: articleMain(previewState, record.body),
+      current: "/publications/"
+    }).replace("</head>", '<meta name="robots" content="noindex"></head>');
+    return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
+  }
+
+  if (method === "DELETE" && resource === "publications" && id) {
+    await deleteRecord(env, id);
+    await rebuild(env, request);
+    return json({ ok: true });
+  }
+
+  if (method === "POST" && resource === "media") {
+    if (!env.MEDIA) return json({ error: "Хранилище R2 ещё не подключено." }, 503);
+    const form = await request.formData();
+    const file = form.get("file");
+    if (!file || typeof file.arrayBuffer !== "function") return json({ error: "Файл не получен." }, 400);
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) return json({ error: "Нужен PNG, JPEG или WebP." }, 400);
+    if (file.size > 5 * 1024 * 1024) return json({ error: "Файл больше 5 МБ." }, 400);
+    const mediaId = crypto.randomUUID();
+    await env.MEDIA.put(mediaId, await file.arrayBuffer(), { httpMetadata: { contentType: file.type } });
+    await env.DB.prepare("INSERT INTO media (id, content_type, bytes, created_at) VALUES (?, ?, ?, ?)").bind(mediaId, file.type, file.size, new Date().toISOString()).run();
+    return json({ ok: true, id: mediaId, url: `/media/${mediaId}` });
+  }
+
+  if (method === "DELETE" && resource === "directions" && coreDirectionSlugs.has(id)) {
+    return json({ error: "Основное направление нельзя удалить. Его можно скрыть." }, 403);
+  }
+  if (method === "DELETE" && resource === "products" && coreProductIds.has(id)) {
+    return json({ error: "Основной продукт нельзя удалить. Его можно скрыть." }, 403);
+  }
+
+  return json({ error: "Операция не найдена." }, 404);
+}

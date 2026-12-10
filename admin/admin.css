@@ -1,0 +1,89 @@
+.admin-main {
+  padding-top: 2.5rem;
+  padding-bottom: 4rem;
+}
+
+.admin-main h1 {
+  margin: 0.4rem 0 1.25rem;
+  font-size: clamp(2rem, 4vw, 3.2rem);
+  letter-spacing: -0.04em;
+}
+
+.admin-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 1.5rem;
+}
+
+.admin-nav button,
+.admin-actions button,
+.block-tools button {
+  min-height: 2.75rem;
+  padding: 0 0.85rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.admin-nav button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--bg);
+  border-color: var(--ink);
+}
+
+.admin-card,
+.editor {
+  display: grid;
+  gap: 0.8rem;
+  margin: 0 0 1rem;
+  padding: 1rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.admin-card label,
+.editor label {
+  display: grid;
+  gap: 0.35rem;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.admin-card input,
+.admin-card textarea,
+.editor input,
+.editor textarea,
+.editor select {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--surface);
+  padding: 0.7rem 0.8rem;
+  font-family: var(--font);
+  font-size: 1rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.admin-actions,
+.block-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.notice {
+  color: var(--muted);
+}
+
+.error {
+  color: var(--ink);
+  border-left: 2px solid var(--accent);
+  padding-left: 0.8rem;
+}

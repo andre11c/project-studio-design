@@ -1,0 +1,34 @@
+Панель /admin/ не включается, пока ресурсы не созданы в Cloudflare.
+Этот файл ничего не создаёт и ничего не публикует.
+
+1. Cloudflare Dashboard → Workers & Pages → D1 → Create database.
+   Имя: project-studio-design
+   Затем выполните содержимое schema/d1.sql в консоли этой базы.
+
+2. R2 → Create bucket.
+   Имя: project-studio-design-media
+
+3. Zero Trust → Access → Applications → Add an application → Self-hosted.
+   Защитите два пути одного домена сайта:
+   - домен/admin
+   - домен/api
+   Policy: Allow, Include → Emails → один адрес администратора.
+   В настройках приложения скопируйте Application Audience (AUD) Tag
+   и название команды из адреса вида название.cloudflareaccess.com.
+
+4. Workers & Pages → проект сайта → Settings → Functions.
+   Bindings:
+   - D1 database, имя переменной DB, база project-studio-design
+   - R2 bucket, имя переменной MEDIA, бакет project-studio-design-media
+   Environment variables, не в репозиторий:
+   - CF_ACCESS_TEAM_DOMAIN = название команды без домена cloudflareaccess.com
+   - CF_ACCESS_AUD = AUD Tag приложения
+   - ADMIN_EMAIL = тот же адрес, что в политике Access
+
+5. После этого опубликуйте проект как Cloudflare Pages из корня репозитория.
+   Команда сборки не нужна. Каталог вывода: корень.
+   Не запускайте wrangler для создания базы, бакета и Access из этого репозитория,
+   пока шаги выше не сделаны вручную.
+
+Пока привязок нет, публичные страницы остаются статическими.
+Запросы к /admin/ и /api/ отклоняются: пароля на сайте нет.

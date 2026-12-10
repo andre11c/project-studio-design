@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /api/
+
+# Укажите origin в site.config.json и пересоберите сайт, чтобы добавить абсолютный Sitemap.

@@ -1,0 +1,14 @@
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+
+.env
+.env.*
+.dev.vars
+.wrangler/
+
+node_modules/
+*.sqlite
+*.sqlite3
+*.db

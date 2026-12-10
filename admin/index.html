@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Администрирование — Project Studio Design</title>
+  <link rel="stylesheet" href="/css/site.css">
+  <link rel="stylesheet" href="/admin/admin.css">
+</head>
+<body>
+  <a class="skip" href="#content">К содержанию</a>
+  <header class="header">
+    <div class="wrap header__bar">
+      <a class="brand" href="/">
+        <span>
+          <span class="brand__name">Project Studio Design</span>
+          <span class="brand__meta">Admin</span>
+        </span>
+      </a>
+      <p class="kicker" id="admin-email"></p>
+    </div>
+  </header>
+  <main id="content" class="wrap admin-main">
+    <p class="kicker">Администрирование</p>
+    <h1>Панель проекта</h1>
+    <div class="admin-nav" role="tablist" aria-label="Разделы панели">
+      <button type="button" data-tab="overview" aria-pressed="true">Обзор</button>
+      <button type="button" data-tab="pages">Страницы</button>
+      <button type="button" data-tab="directions">Направления</button>
+      <button type="button" data-tab="products">Продукты</button>
+      <button type="button" data-tab="publications">Публикации</button>
+      <button type="button" data-tab="categories">Категории</button>
+      <button type="button" data-tab="platforms">Площадки</button>
+      <button type="button" data-tab="media">Медиа</button>
+    </div>
+    <div id="panel" aria-live="polite"></div>
+  </main>
+  <script src="/admin/admin.js"></script>
+</body>
+</html>

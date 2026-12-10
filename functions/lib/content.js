@@ -1,0 +1,161 @@
+import directions from "../../content/directions.json" with { type: "json" };
+import products from "../../content/products.json" with { type: "json" };
+import platforms from "../../content/platforms.json" with { type: "json" };
+import { defaults } from "./defaults.js";
+import { plans } from "./html.js";
+import { applyShell } from "./shell.js";
+import { publicHttpsUrl, sanitizeBlocks } from "./guards.js";
+
+const categories = [
+  { id: "articles", title: "Статьи", text: "Законченные тексты о дизайне, интерфейсе и собственной работе проекта." },
+  { id: "research", title: "Исследования", text: "Проверки, разборы и зафиксированные наблюдения." },
+  { id: "education", title: "Образование", text: "Учебные материалы, которыми можно пользоваться отдельно от короткой заметки." },
+  { id: "notes", title: "Заметки", text: "Короткие записи, если для них достаточно одной карточки." }
+];
+
+export const coreDirectionSlugs = new Set(directions.map((item) => item.slug));
+export const coreProductIds = new Set(["studio-color", "teny", "statistic"]);
+export const corePlatformIds = new Set(["pinterest", "vk", "telegram", "instagram", "youtube", "dzen", "rutube", "twitch", "github"]);
+export const coreCategoryIds = new Set(categories.map((item) => item.id));
+
+function withIds(items, ids) {
+  return items.map((item, index) => ({
+    ...item,
+    id: ids[index],
+    status: item.status || "published",
+    visibility: "published",
+    position: index
+  }));
+}
+
+export function baseline() {
+  return {
+    pages: structuredClone(defaults.pages),
+    directions: directions.map((item, index) => ({ ...item, status: "published", position: index })),
+    products: withIds(products, ["studio-color", "teny", "statistic"]),
+    platforms: withIds(platforms, [...corePlatformIds]),
+    categories: categories.map((item, index) => ({ ...item, position: index })),
+    publications: []
+  };
+}
+
+function overlay(base, records) {
+  const state = structuredClone(base);
+  for (const record of records) {
+    const body = JSON.parse(record.body);
+    if (record.kind === "page" && state.pages[record.id]) state.pages[record.id] = body;
+    if (record.kind === "direction") {
+      const index = state.directions.findIndex((item) => item.slug === record.id);
+      const next = { ...body, slug: record.id, status: record.status, position: record.position };
+      if (index >= 0) state.directions[index] = next;
+      else state.directions.push(next);
+    }
+    if (record.kind === "product") {
+      const index = state.products.findIndex((item) => item.id === record.id);
+      const next = { ...body, id: record.id, status: body.status, visibility: record.status, position: record.position };
+      if (index >= 0) state.products[index] = next;
+      else state.products.push(next);
+    }
+    if (record.kind === "platform") {
+      const index = state.platforms.findIndex((item) => item.id === record.id);
+      const next = { ...body, id: record.id, status: record.status, position: record.position };
+      if (index >= 0) state.platforms[index] = next;
+      else state.platforms.push(next);
+    }
+    if (record.kind === "category") {
+      const index = state.categories.findIndex((item) => item.id === record.id);
+      const next = { ...body, id: record.id, position: record.position };
+      if (index >= 0) state.categories[index] = next;
+      else state.categories.push(next);
+    }
+    if (record.kind === "publication") {
+      state.publications.push({ ...body, id: record.id, status: record.status, position: record.position });
+    }
+  }
+  const sort = (items) => items.sort((a, b) => a.position - b.position);
+  sort(state.directions);
+  sort(state.products);
+  sort(state.platforms);
+  sort(state.categories);
+  sort(state.publications);
+  return state;
+}
+
+export async function loadState(env) {
+  const base = baseline();
+  let records = [];
+  if (env.DB) {
+    try {
+      records = (await env.DB.prepare("SELECT id, kind, status, position, body FROM records").all()).results || [];
+    } catch {
+      records = [];
+    }
+  }
+  const state = overlay(base, records);
+  state.categories.forEach((item) => { item.locked = coreCategoryIds.has(item.id); });
+  return state;
+}
+
+export async function saveRecord(env, record) {
+  await env.DB.prepare(
+    "INSERT INTO records (id, kind, status, position, updated_at, body) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, status = excluded.status, position = excluded.position, updated_at = excluded.updated_at, body = excluded.body"
+  ).bind(record.id, record.kind, record.status, record.position, new Date().toISOString(), JSON.stringify(record.body)).run();
+}
+
+export async function deleteRecord(env, id) {
+  await env.DB.prepare("DELETE FROM records WHERE id = ?").bind(id).run();
+}
+
+export function cleanLink(value) {
+  if (!value) return "";
+  const url = publicHttpsUrl(value);
+  return url ? url.toString() : null;
+}
+
+export function publicationFrom(input, id) {
+  const slug = String(input.slug || "").trim().toLowerCase();
+  if (!/^[a-z0-9-]{2,80}$/.test(slug)) return { error: "Нужен адрес из латинских букв, цифр и дефиса." };
+  const title = String(input.title || "").trim().slice(0, 300);
+  const summary = String(input.summary || "").trim().slice(0, 1000);
+  if (!title || !summary) return { error: "Нужны заголовок и описание." };
+  const source = input.sourceUrl ? publicHttpsUrl(input.sourceUrl) : null;
+  if (input.sourceUrl && !source) return { error: "Ссылка на оригинал должна быть публичным HTTPS-адресом." };
+  return {
+    id,
+    kind: "publication",
+    status: input.status === "published" ? "published" : "draft",
+    position: Date.now(),
+    body: {
+      slug,
+      title,
+      summary,
+      category: String(input.category || "articles"),
+      date: String(input.date || new Date().toISOString().slice(0, 10)),
+      author: String(input.author || "").trim().slice(0, 200),
+      sourceName: String(input.sourceName || "").trim().slice(0, 200),
+      sourceUrl: source ? source.toString() : "",
+      coverKey: /^[0-9a-f-]{36}$/i.test(input.coverKey || "") ? input.coverKey : "",
+      blocks: sanitizeBlocks(input.blocks)
+    }
+  };
+}
+
+export async function rebuild(env, request) {
+  if (!env.DB || !env.ASSETS) return;
+  const state = await loadState(env);
+  const now = new Date().toISOString();
+  const keep = new Set();
+  for (const plan of plans(state)) {
+    const shellResponse = await env.ASSETS.fetch(new URL(plan.shell, request.url));
+    if (!shellResponse.ok) continue;
+    const html = applyShell(await shellResponse.text(), plan);
+    await env.DB.prepare(
+      "INSERT INTO page_cache (path, html, updated_at) VALUES (?, ?, ?) ON CONFLICT(path) DO UPDATE SET html = excluded.html, updated_at = excluded.updated_at"
+    ).bind(plan.path, html, now).run();
+    keep.add(plan.path);
+  }
+  const cached = await env.DB.prepare("SELECT path FROM page_cache").all();
+  for (const row of cached.results || []) {
+    if (!keep.has(row.path)) await env.DB.prepare("DELETE FROM page_cache WHERE path = ?").bind(row.path).run();
+  }
+}

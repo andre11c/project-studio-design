@@ -1,0 +1,4 @@
+# Static site for Cloudflare Pages. This file does not create a remote project.
+name = "project-studio-design"
+compatibility_date = "2026-12-10"
+pages_build_output_dir = "."

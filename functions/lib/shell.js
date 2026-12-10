@@ -1,0 +1,35 @@
+import { escapeHtml } from "./guards.js";
+
+function put(html, pattern, value) {
+  return html.replace(pattern, (_match, start, end) => `${start}${escapeHtml(value)}${end}`);
+}
+
+export function applyShell(html, plan) {
+  let next = html.replace(/ aria-current="page"/g, "");
+  next = next.replace(/<title>[\s\S]*?<\/title>/, () => `<title>${escapeHtml(plan.title)}</title>`);
+  next = put(next, /(<meta name="description" content=")[^"]*(")/, plan.description);
+  next = put(next, /(<meta property="og:title" content=")[^"]*(")/, plan.title);
+  next = put(next, /(<meta property="og:description" content=")[^"]*(")/, plan.description);
+  next = next.replace(/<link rel="canonical" href="[^"]*">/, () => `<link rel="canonical" href="${escapeHtml(plan.path)}">`);
+  if (plan.current === "/") {
+    next = next.replace('<a href="/">Главная</a>', '<a href="/" aria-current="page">Главная</a>');
+  } else {
+    next = next.replace(`<a href="${plan.current}">`, `<a href="${plan.current}" aria-current="page">`);
+  }
+  return next.replace(/<main id="content">[\s\S]*<\/main>/, () => `<main id="content">${plan.main}</main>`);
+}
+
+export function absoluteMeta(html, origin) {
+  const found = html.match(/<link rel="canonical" href="([^"]*)">/);
+  const canonicalPath = !found || found[1].startsWith("http") ? (found ? new URL(found[1]).pathname : "/") : found[1];
+  let next = html.replace(/<link rel="canonical" href="[^"]*">/, `<link rel="canonical" href="${origin}${canonicalPath}">`);
+  next = next.replace(/<meta property="og:image" content="(\/[^"]*)">/g, (_, path) => `<meta property="og:image" content="${origin}${path}">`);
+  next = next.replace(/<meta name="twitter:image" content="(\/[^"]*)">/g, (_, path) => `<meta name="twitter:image" content="${origin}${path}">`);
+  if (!next.includes('property="og:url"')) {
+    next = next.replace(
+      '<meta property="og:site_name" content="Project Studio Design">',
+      `<meta property="og:site_name" content="Project Studio Design">\n  <meta property="og:url" content="${origin}${canonicalPath}">`
+    );
+  }
+  return next;
+}
