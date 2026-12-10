@@ -1,6 +1,6 @@
-import directions from "../../content/directions.json" with { type: "json" };
-import products from "../../content/products.json" with { type: "json" };
-import platforms from "../../content/platforms.json" with { type: "json" };
+import directions from "../../content/directions.json";
+import products from "../../content/products.json";
+import platforms from "../../content/platforms.json";
 import { defaults } from "./defaults.js";
 import { plans } from "./html.js";
 import { applyShell } from "./shell.js";

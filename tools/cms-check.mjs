@@ -1,6 +1,19 @@
+import { readFileSync } from "node:fs";
+import { registerHooks } from "node:module";
 import { isPrivateHostname, publicHttpsUrl, sanitizeBlocks, sameOriginMutation } from "../functions/lib/guards.js";
 import { absoluteMeta, applyShell } from "../functions/lib/shell.js";
-import { baseline } from "../functions/lib/content.js";
+
+// Wrangler 3.114 accepts a plain JSON import. Node loads the same files through this hook.
+registerHooks({
+  load(url, context, nextLoad) {
+    if (url.endsWith(".json")) {
+      return { format: "module", source: `export default ${readFileSync(new URL(url), "utf8")}`, shortCircuit: true };
+    }
+    return nextLoad(url, context);
+  }
+});
+
+const { baseline } = await import("../functions/lib/content.js");
 
 const failures = [];
 function check(name, value) {
