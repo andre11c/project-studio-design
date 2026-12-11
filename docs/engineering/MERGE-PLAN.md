@@ -10,12 +10,12 @@
 | --- | --- | --- |
 | `origin/master` | `643d015` | Production Git tip (PBKDF2 cap). Pages Production tracks this unless dashboard override. |
 | Local `master` | `565e6ac` | **Ahead of origin by 1** (publication pipeline fix) — not pushed to `origin/master`. |
-| `origin/engineering/publication-pipeline` | `aef0d60` | Includes `565e6ac` … routing fix. |
+| `origin/engineering/publication-pipeline` | `4eda6c0` | Includes `565e6ac` … routing fix + this merge plan. |
 | Merge-base (`origin/master`…engineering) | `643d015` | Fast-forward / linear history onto origin/master. |
 
 ### Ahead / behind (`origin/master`…`origin/engineering/publication-pipeline`)
 
-- Engineering **ahead 7**, behind **0**.
+- Engineering **ahead 8**, behind **0**.
 - Commits to bring into master:
 
 1. `565e6ac` — stabilize CMS publication pipeline  
@@ -24,7 +24,8 @@
 4. `6ce72e5` — Telegram/VK adapters, site views, comments  
 5. `6c2d3d9` — harden engagement APIs (audit 1.2)  
 6. `269927d` — deploy rehearsal + publication create contract  
-7. `aef0d60` — URL-based `resolveApiRoute` (unknown_operation fix)
+7. `aef0d60` — URL-based `resolveApiRoute` (unknown_operation fix)  
+8. `4eda6c0` — merge plan documentation
 
 ## 2. Change summary (32 files, +2946 / −49)
 
