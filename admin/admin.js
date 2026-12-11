@@ -344,6 +344,16 @@
 
   function savePublication(status) {
     var body = currentPublication(status);
+    if (!String(body.title || "").trim() || !String(body.summary || "").trim()) {
+      showError(new Error("Нужны заголовок и описание."));
+      return;
+    }
+    if (!String(body.slug || "").trim()) {
+      // Backend transliterates, but keep the field visible for the operator.
+      body.slug = "";
+    }
+    if (body.sourceUrl) body.sourceUrl = String(body.sourceUrl).trim();
+    if (body.coverKey) body.coverKey = String(body.coverKey).trim();
     var path = draft.id ? "/api/publications/" + draft.id : "/api/publications";
     api(path, { method: draft.id ? "PUT" : "POST", json: body }).then(function () {
       draft = emptyPublication();

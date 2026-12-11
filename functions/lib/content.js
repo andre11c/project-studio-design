@@ -136,36 +136,57 @@ export function slugFromTitle(value) {
   return out.replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 80).replace(/-$/g, "");
 }
 
+/**
+ * Normalize CMS / API publication payloads into a D1 record.
+ * HTTP 400 causes returned as `{ error }`:
+ * - empty title or summary
+ * - slug missing/invalid after transliteration
+ * - non-HTTPS / private sourceUrl (whitespace-only is treated as empty)
+ * - invalid category id
+ */
 export function publicationFrom(input, id) {
-  const rawSlug = String(input.slug || "").trim().toLowerCase() || slugFromTitle(input.title);
-  const slug = rawSlug;
-  if (!/^[a-z0-9-]{2,80}$/.test(slug)) return { error: "Нужен адрес из латинских букв, цифр и дефиса." };
-  const title = String(input.title || "").trim().slice(0, 300);
-  const summary = String(input.summary || "").trim().slice(0, 1000);
+  const title = String(input?.title || "").trim().slice(0, 300);
+  const summary = String(input?.summary || "").trim().slice(0, 1000);
   if (!title || !summary) return { error: "Нужны заголовок и описание." };
-  const source = input.sourceUrl ? publicHttpsUrl(input.sourceUrl) : null;
-  if (input.sourceUrl && !source) return { error: "Ссылка на оригинал должна быть публичным HTTPS-адресом." };
-  const category = String(input.category || "articles").trim().toLowerCase() || "articles";
+
+  const rawSlug = String(input?.slug || "").trim().toLowerCase() || slugFromTitle(title);
+  const slug = rawSlug;
+  if (!/^[a-z0-9-]{2,80}$/.test(slug)) {
+    return { error: "Нужен адрес из латинских букв, цифр и дефиса." };
+  }
+
+  const rawSource = String(input?.sourceUrl || "").trim();
+  const source = rawSource ? publicHttpsUrl(rawSource) : null;
+  if (rawSource && !source) {
+    return { error: "Ссылка на оригинал должна быть публичным HTTPS-адресом." };
+  }
+
+  const category = String(input?.category || "articles").trim().toLowerCase() || "articles";
   if (!/^[a-z0-9-]{2,40}$/.test(category)) return { error: "Категория: латиница и дефис." };
-  const positionRaw = Number(input.position);
+
+  // Empty string / undefined → Date.now(); numeric strings and numbers preserved.
+  const positionRaw = input?.position === "" || input?.position === null || input?.position === undefined
+    ? Number.NaN
+    : Number(input.position);
   const position = Number.isFinite(positionRaw) ? positionRaw : Date.now();
+
   return {
     id,
     kind: "publication",
-    status: input.status === "published" ? "published" : "draft",
+    status: input?.status === "published" ? "published" : "draft",
     position,
     body: {
       slug,
       title,
       summary,
       category,
-      date: String(input.date || new Date().toISOString().slice(0, 10)),
-      author: String(input.author || "").trim().slice(0, 200),
-      sourceName: String(input.sourceName || "").trim().slice(0, 200),
+      date: String(input?.date || new Date().toISOString().slice(0, 10)).trim().slice(0, 32) || new Date().toISOString().slice(0, 10),
+      author: String(input?.author || "").trim().slice(0, 200),
+      sourceName: String(input?.sourceName || "").trim().slice(0, 200),
       sourceUrl: source ? source.toString() : "",
-      externalId: String(input.externalId || "").trim().slice(0, 120),
-      coverKey: /^[0-9a-f-]{36}$/i.test(input.coverKey || "") ? input.coverKey : "",
-      blocks: sanitizeBlocks(input.blocks)
+      externalId: String(input?.externalId || "").trim().slice(0, 120),
+      coverKey: /^[0-9a-f-]{36}$/i.test(String(input?.coverKey || "").trim()) ? String(input.coverKey).trim() : "",
+      blocks: sanitizeBlocks(input?.blocks)
     }
   };
 }

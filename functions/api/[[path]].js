@@ -253,8 +253,9 @@ export async function onRequest(context) {
   }
 
   if (method === "POST" && resource === "publications" && !id) {
-    const body = await request.json().catch(() => null);
-    const record = publicationFrom(body || {}, crypto.randomUUID());
+    const parsedBody = await readJsonLimited(request, 100000);
+    if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status || 400);
+    const record = publicationFrom(parsedBody.value || {}, crypto.randomUUID());
     if (record.error) return json({ error: record.error }, 400);
     if (state.publications.some((item) => item.slug === record.body.slug)) return json({ error: "Такой адрес публикации уже есть." }, 409);
     await saveRecord(env, record);
@@ -263,8 +264,20 @@ export async function onRequest(context) {
   }
 
   if (method === "PUT" && resource === "publications" && id && !action) {
-    const body = await request.json().catch(() => null);
-    const record = publicationFrom(body || {}, id);
+    const parsedBody = await readJsonLimited(request, 100000);
+    if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status || 400);
+    const current = state.publications.find((item) => item.id === id);
+    if (!current) return json({ error: "Публикация не найдена." }, 404);
+    const record = publicationFrom({
+      ...parsedBody.value,
+      // Preserve order unless the client explicitly sends a finite position.
+      position: parsedBody.value && Object.prototype.hasOwnProperty.call(parsedBody.value, "position")
+        && parsedBody.value.position !== ""
+        && parsedBody.value.position !== null
+        && parsedBody.value.position !== undefined
+        ? parsedBody.value.position
+        : current.position
+    }, id);
     if (record.error) return json({ error: record.error }, 400);
     if (state.publications.some((item) => item.slug === record.body.slug && item.id !== id)) return json({ error: "Такой адрес публикации уже есть." }, 409);
     await saveRecord(env, record);

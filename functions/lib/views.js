@@ -15,7 +15,9 @@ export function utcDay(now = Date.now()) {
 export function normalizeViewPath(pathname) {
   let path = String(pathname || "/").split("?")[0].split("#")[0];
   if (!path.startsWith("/")) path = `/${path}`;
-  if (path.length > 1 && path.endsWith("/")) path = path.slice(0, -1) + "/";
+  // Canonicalize to trailing-slash form used by the static site (except root).
+  if (path.length > 1 && !path.endsWith("/")) path = `${path}/`;
+  if (path.length > 1 && path.endsWith("//")) path = path.replace(/\/+$/, "/");
   if (!/^\/[a-z0-9\-/_]*$/i.test(path) || path.length > 200) return "";
   if (path.startsWith("/api") || path.startsWith("/admin")) return "";
   return path;
@@ -24,7 +26,7 @@ export function normalizeViewPath(pathname) {
 /** Only count paths that match the public site map (blocks invented slug flooding). */
 export function isAllowedViewPath(path) {
   if (path === "/") return true;
-  if (/^\/(about|products|media|contacts)\/$/.test(path)) return true;
+  if (/^\/(about|products|media|contacts)\/$/i.test(path)) return true;
   if (/^\/directions(\/[a-z0-9-]+)?\/$/i.test(path)) return true;
   if (/^\/publications(\/[a-z0-9-]+)?\/$/i.test(path)) return true;
   return false;

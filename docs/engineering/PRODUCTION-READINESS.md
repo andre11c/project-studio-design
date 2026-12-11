@@ -6,9 +6,9 @@ Date: 2026-12-11
 
 ## Verdict
 
-**Not ready for Production Deploy yet.**
+**READY FOR PRODUCTION PREPARATION** (not controlled Deploy until permission + Production smoke).
 
-Ready for **Production preparation** (preview D1 migration rehearsal, secrets planning, merge checklist) after this audit’s hardening lands on the engineering branch. Blocking items remain: Production D1 engagement migration permission, Telegram/VK secrets (optional), merge/`master` Deploy permission, and Production verification of auth + engagement on the live binding.
+Rehearsal 1.3 added publication 400 regression, isolated D1 engagement rehearsal, and `PRODUCTION-DEPLOYMENT-CHECKLIST.md`. Blocking for controlled Deploy: explicit permission, Production D1 engagement apply, Production smoke (draft create). Telegram/VK tokens remain optional.
 
 ## Architecture (current)
 

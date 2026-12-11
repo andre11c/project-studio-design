@@ -25,6 +25,17 @@
 | LOW | Auth runtime leaked `stage` | Logs only |
 | LOW | Moderate/delete silent no-op | 404 when no rows changed |
 
+## Publication HTTP 400 (investigation 1.3)
+
+| Claim | Status |
+|---|---|
+| Exact Production HAR / response body for original 400 | **Not recovered** — cannot assert a single Production root cause as proven fact |
+| Most probable code-level cause on pre-`565e6ac` builds | Empty `slug` + Cyrillic `title` failed `/^[a-z0-9-]{2,80}$/` before `slugFromTitle` |
+| Fixed on engineering branch | Yes — transliteration + regression `tools/publications-api-check.mjs` |
+| Production Verified | **No** — Production still needs Deploy + draft smoke |
+
+Other legitimate 400s (still expected): empty title/summary; invalid HTTPS sourceUrl; invalid category; unslugable title.
+
 ## Open
 
 | Severity | Issue | Notes |

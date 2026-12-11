@@ -42,9 +42,11 @@ function check(name, value) {
 check("bot ua", isBotUserAgent("Googlebot/2.1") && isBotUserAgent("curl/8.0") && isBotUserAgent("HeadlessChrome"));
 check("human ua", !isBotUserAgent("Mozilla/5.0 Safari"));
 check("path normalize", normalizeViewPath("/publications/demo/") === "/publications/demo/");
+check("path canonicalize no slash", normalizeViewPath("/about") === "/about/");
 check("path rejects admin", normalizeViewPath("/admin/") === "");
 check("path rejects api", normalizeViewPath("/api/views") === "");
 check("allowed publication path", isAllowedViewPath("/publications/demo/"));
+check("allowed about after canonicalize", isAllowedViewPath(normalizeViewPath("/about")));
 check("reject invented path", !isAllowedViewPath("/hack/pwn/"));
 check("utc day shape", /^\d{4}-\d{2}-\d{2}$/.test(utcDay()));
 
