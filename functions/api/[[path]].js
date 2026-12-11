@@ -1,5 +1,4 @@
 import {
-  baseline,
   cleanLink,
   coreCategoryIds,
   coreDirectionSlugs,
@@ -15,6 +14,7 @@ import { importPublication } from "../lib/import.js";
 import { articleMain } from "../lib/html.js";
 import { applyShell } from "../lib/shell.js";
 import { SYSTEM_PAGES } from "../lib/defaults.js";
+import { login, logout } from "../lib/access.js";
 
 function json(body, status = 200) {
   return Response.json(body, { status, headers: { "cache-control": "no-store" } });
@@ -34,6 +34,9 @@ export async function onRequest(context) {
   const parts = [].concat(context.params.path || []).filter(Boolean);
   const [resource, id, action] = parts;
   const method = request.method.toUpperCase();
+
+  if (method === "POST" && resource === "login") return login(request, env);
+  if (method === "POST" && resource === "logout") return logout(request, env);
 
   if (method === "GET" && resource === "session") return json({ email: context.data.admin });
   if (method === "GET" && resource === "content") return json(await loadState(env));

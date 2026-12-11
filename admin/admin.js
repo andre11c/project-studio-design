@@ -4,6 +4,10 @@
   var state = null;
   var tab = "overview";
   var panel = document.querySelector("#panel");
+  var loginPanel = document.querySelector("#login-panel");
+  var workspace = document.querySelector("#workspace");
+  var loginError = document.querySelector("#login-error");
+  var logoutButton = document.querySelector("#logout");
   var draft = emptyPublication();
 
   function emptyPublication() {
@@ -12,6 +16,7 @@
 
   function api(path, options) {
     var init = options || {};
+    init.credentials = "same-origin";
     init.headers = init.headers || {};
     if (init.method && init.method !== "GET") init.headers["X-PSD-Request"] = "1";
     if (init.json) {
@@ -23,6 +28,10 @@
       var type = response.headers.get("content-type") || "";
       var read = type.indexOf("application/json") >= 0 ? response.json() : response.text();
       return read.then(function (body) {
+        if (response.status === 401 && path !== "/api/login" && path !== "/api/session") {
+          showLogin();
+          throw new Error((body && body.error) || "Нужна авторизация");
+        }
         if (!response.ok) throw new Error((body && body.error) || "Операция не выполнена");
         return body;
       });
@@ -50,7 +59,34 @@
   }
 
   function showError(error) {
+    if (!panel || panel.hidden || !workspace || workspace.hidden) {
+      showLoginError(error.message);
+      return;
+    }
     panel.insertAdjacentHTML("afterbegin", '<p class="error">' + escapeText(error.message) + "</p>");
+  }
+
+  function showLoginError(message) {
+    loginError.hidden = false;
+    loginError.textContent = message || "Неверный пароль или вход временно недоступен.";
+  }
+
+  function showLogin() {
+    state = null;
+    document.querySelector("#admin-email").textContent = "";
+    logoutButton.hidden = true;
+    workspace.hidden = true;
+    loginPanel.hidden = false;
+    if (panel) panel.innerHTML = "";
+  }
+
+  function showWorkspace(label) {
+    loginPanel.hidden = true;
+    loginError.hidden = true;
+    loginError.textContent = "";
+    workspace.hidden = false;
+    logoutButton.hidden = false;
+    document.querySelector("#admin-email").textContent = label || "Администратор";
   }
 
   function render() {
@@ -306,6 +342,15 @@
     });
   }
 
+  function enter() {
+    return api("/api/session").then(function (session) {
+      showWorkspace(session.email);
+      return reload();
+    }).catch(function () {
+      showLogin();
+    });
+  }
+
   document.querySelectorAll("[data-tab]").forEach(function (button) {
     button.addEventListener("click", function () {
       tab = button.getAttribute("data-tab");
@@ -316,10 +361,24 @@
     });
   });
 
-  api("/api/session").then(function (session) {
-    document.querySelector("#admin-email").textContent = session.email;
-    return reload();
-  }).catch(function () {
-    panel.innerHTML = '<p class="lede">Панель откроется после настройки Cloudflare Access. Пароль на сайте не используется.</p>';
+  document.querySelector("#login-form").addEventListener("submit", function (event) {
+    event.preventDefault();
+    loginError.hidden = true;
+    var password = event.currentTarget.password.value;
+    api("/api/login", { method: "POST", json: { password: password } }).then(function (result) {
+      event.currentTarget.reset();
+      showWorkspace(result.email);
+      return reload();
+    }).catch(function (error) {
+      showLoginError(error.message);
+    });
   });
+
+  logoutButton.addEventListener("click", function () {
+    api("/api/logout", { method: "POST", json: {} }).finally(function () {
+      showLogin();
+    });
+  });
+
+  enter();
 })();

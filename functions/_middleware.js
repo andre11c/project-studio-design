@@ -1,8 +1,8 @@
-import { authorize } from "./lib/access.js";
+import { authorize, isPublicAdminAsset, isPublicAuthApi, normalizePath } from "./lib/access.js";
 import { sameOriginMutation } from "./lib/guards.js";
 import { absoluteMeta } from "./lib/shell.js";
 
-function denial() {
+function denial(status = 401) {
   return new Response(`<!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -15,12 +15,12 @@ function denial() {
 <body>
   <main id="content" class="wrap page-hero">
     <p class="kicker">Администрирование</p>
-    <h1>Вход через Cloudflare Access</h1>
-    <p class="lede">Панель не принимает пароль на сайте. Её открывает Cloudflare Access только для разрешённого адреса.</p>
+    <h1>Нужна авторизация</h1>
+    <p class="lede">Откройте <a href="/admin/">/admin/</a>, чтобы войти. Пароль проверяется только на сервере.</p>
   </main>
 </body>
 </html>`, {
-    status: 401,
+    status,
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" }
   });
 }
@@ -39,15 +39,29 @@ function htmlResponse(body, status = 200) {
 export async function onRequest(context) {
   const { request, env } = context;
   const url = new URL(request.url);
-  const path = url.pathname;
+  const path = normalizePath(url.pathname);
+  const method = request.method.toUpperCase();
   const guarded = path === "/admin" || path.startsWith("/admin/") || path === "/api" || path.startsWith("/api/");
+
   if (guarded) {
-    const auth = await authorize(request, env);
-    if (!auth.ok) return denial();
+    const publicAdmin = method === "GET" && isPublicAdminAsset(path);
+    const publicAuth = isPublicAuthApi(path, method);
+
     if (!sameOriginMutation(request)) {
       return Response.json({ error: "Запрос отклонён." }, { status: 403, headers: { "cache-control": "no-store" } });
     }
-    context.data.admin = auth.email;
+
+    if (!publicAdmin && !publicAuth) {
+      const auth = await authorize(request, env);
+      if (!auth.ok) {
+        if (path.startsWith("/api")) {
+          return Response.json({ error: "Нужна авторизация." }, { status: 401, headers: { "cache-control": "no-store" } });
+        }
+        return denial(auth.status || 401);
+      }
+      context.data.admin = auth.email;
+    }
+
     return context.next();
   }
 

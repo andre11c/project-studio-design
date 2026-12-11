@@ -18,23 +18,41 @@
           <span class="brand__meta">Admin</span>
         </span>
       </a>
-      <p class="kicker" id="admin-email"></p>
+      <div class="admin-session">
+        <p class="kicker" id="admin-email"></p>
+        <button type="button" class="tool-btn" id="logout" hidden>Выйти</button>
+      </div>
     </div>
   </header>
   <main id="content" class="wrap admin-main">
     <p class="kicker">Администрирование</p>
     <h1>Панель проекта</h1>
-    <div class="admin-nav" role="tablist" aria-label="Разделы панели">
-      <button type="button" data-tab="overview" aria-pressed="true">Обзор</button>
-      <button type="button" data-tab="pages">Страницы</button>
-      <button type="button" data-tab="directions">Направления</button>
-      <button type="button" data-tab="products">Продукты</button>
-      <button type="button" data-tab="publications">Публикации</button>
-      <button type="button" data-tab="categories">Категории</button>
-      <button type="button" data-tab="platforms">Площадки</button>
-      <button type="button" data-tab="media">Медиа</button>
+    <section id="login-panel" class="login-panel" hidden>
+      <h2>Вход</h2>
+      <p class="notice">Пароль проверяется на сервере. В адресной строке и в файлах сайта он не хранится.</p>
+      <form class="editor" id="login-form">
+        <label>Пароль
+          <input type="password" name="password" autocomplete="current-password" required maxlength="200">
+        </label>
+        <div class="admin-actions">
+          <button type="submit">Войти</button>
+        </div>
+      </form>
+      <p class="error" id="login-error" hidden></p>
+    </section>
+    <div id="workspace" hidden>
+      <div class="admin-nav" role="tablist" aria-label="Разделы панели">
+        <button type="button" data-tab="overview" aria-pressed="true">Обзор</button>
+        <button type="button" data-tab="pages">Страницы</button>
+        <button type="button" data-tab="directions">Направления</button>
+        <button type="button" data-tab="products">Продукты</button>
+        <button type="button" data-tab="publications">Публикации</button>
+        <button type="button" data-tab="categories">Категории</button>
+        <button type="button" data-tab="platforms">Площадки</button>
+        <button type="button" data-tab="media">Медиа</button>
+      </div>
+      <div id="panel" aria-live="polite"></div>
     </div>
-    <div id="panel" aria-live="polite"></div>
   </main>
   <script src="/admin/admin.js"></script>
 </body>

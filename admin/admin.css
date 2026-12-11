@@ -87,3 +87,27 @@
   border-left: 2px solid var(--accent);
   padding-left: 0.8rem;
 }
+
+.admin-session {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.login-panel {
+  max-width: 28rem;
+  margin-top: 1rem;
+}
+
+.login-panel h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.4rem;
+  letter-spacing: -0.03em;
+}
+
+#login-error[hidden],
+#workspace[hidden],
+#login-panel[hidden],
+#logout[hidden] {
+  display: none !important;
+}

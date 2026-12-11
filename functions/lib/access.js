@@ -1,72 +1,264 @@
-const certCache = { at: 0, team: "", keys: [] };
+import { decodeBase64Secret, derivePasswordHash, randomToken, sha256Hex, timingSafeEqual } from "./crypto.js";
 
-function bytes(value) {
-  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
-  const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
-  const binary = atob(padded);
-  const out = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) out[index] = binary.charCodeAt(index);
-  return out;
+export const SESSION_COOKIE = "__Host-psd_session";
+export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+export const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+export const LOGIN_LOCK_MS = 30 * 60 * 1000;
+export const LOGIN_MAX_FAILURES = 5;
+const DEFAULT_ITERATIONS = 210000;
+const DEFAULT_PASSWORD_VERSION = "1";
+
+export const RECORD_LOGIN_FAILURE_SQL = `
+INSERT INTO login_attempts (ip, failures, first_failure_at, locked_until, updated_at)
+VALUES (?1, 1, ?2, CASE WHEN 1 >= ?5 THEN ?3 ELSE NULL END, ?2)
+ON CONFLICT(ip) DO UPDATE SET
+  failures = CASE
+    WHEN login_attempts.locked_until IS NOT NULL AND login_attempts.locked_until > excluded.updated_at
+      THEN login_attempts.failures
+    WHEN login_attempts.first_failure_at IS NOT NULL AND login_attempts.first_failure_at >= ?4
+      THEN login_attempts.failures + 1
+    ELSE 1
+  END,
+  first_failure_at = CASE
+    WHEN login_attempts.locked_until IS NOT NULL AND login_attempts.locked_until > excluded.updated_at
+      THEN login_attempts.first_failure_at
+    WHEN login_attempts.first_failure_at IS NOT NULL AND login_attempts.first_failure_at >= ?4
+      THEN login_attempts.first_failure_at
+    ELSE excluded.first_failure_at
+  END,
+  locked_until = CASE
+    WHEN login_attempts.locked_until IS NOT NULL AND login_attempts.locked_until > excluded.updated_at
+      THEN login_attempts.locked_until
+    WHEN (
+      CASE
+        WHEN login_attempts.first_failure_at IS NOT NULL AND login_attempts.first_failure_at >= ?4
+          THEN login_attempts.failures + 1
+        ELSE 1
+      END
+    ) >= ?5
+      THEN ?3
+    ELSE NULL
+  END,
+  updated_at = excluded.updated_at
+RETURNING failures, locked_until, first_failure_at
+`.replace(/\s+/g, " ").trim();
+
+function json(body, status = 200, headers = {}) {
+  return Response.json(body, {
+    status,
+    headers: { "cache-control": "no-store", ...headers }
+  });
 }
 
-function jsonPart(part) {
-  return JSON.parse(new TextDecoder().decode(bytes(part)));
+export function clientIp(request) {
+  return String(request.headers.get("CF-Connecting-IP") || "").trim() || "unknown";
 }
 
-async function certs(team) {
-  if (certCache.team === team && Date.now() - certCache.at < 60 * 60 * 1000 && certCache.keys.length) {
-    return certCache.keys;
+export function normalizePath(pathname) {
+  let path = String(pathname || "/").replace(/\\/g, "/");
+  if (!path.startsWith("/")) path = `/${path}`;
+  const parts = [];
+  for (const segment of path.split("/")) {
+    if (!segment || segment === ".") continue;
+    if (segment === "..") {
+      parts.pop();
+      continue;
+    }
+    try {
+      parts.push(decodeURIComponent(segment));
+    } catch {
+      parts.push(segment);
+    }
   }
-  const response = await fetch(`https://${team}.cloudflareaccess.com/cdn-cgi/access/certs`);
-  if (!response.ok) return [];
-  const data = await response.json();
-  certCache.team = team;
-  certCache.at = Date.now();
-  certCache.keys = Array.isArray(data.keys) ? data.keys : [];
-  return certCache.keys;
+  const trailing = path.endsWith("/") && parts.length > 0 ? "/" : "";
+  return `/${parts.join("/")}${trailing}`;
+}
+
+export function normalizeApiPath(pathname) {
+  let path = normalizePath(pathname);
+  if (path.length > 1 && path.endsWith("/")) path = path.slice(0, -1);
+  return path;
+}
+
+export function readCookie(request, name) {
+  const header = request.headers.get("Cookie") || "";
+  for (const part of header.split(";")) {
+    const index = part.indexOf("=");
+    if (index < 0) continue;
+    const key = part.slice(0, index).trim();
+    if (key !== name) continue;
+    return decodeURIComponent(part.slice(index + 1).trim());
+  }
+  return "";
+}
+
+export function sessionCookieHeader(token, maxAgeSeconds) {
+  return `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAgeSeconds}`;
+}
+
+export function clearSessionCookieHeader() {
+  return `${SESSION_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`;
+}
+
+export function passwordVersion(env) {
+  const value = String(env.ADMIN_PASSWORD_VERSION || DEFAULT_PASSWORD_VERSION).trim();
+  return value || DEFAULT_PASSWORD_VERSION;
+}
+
+export function passwordConfig(env) {
+  const saltBytes = decodeBase64Secret(env.ADMIN_PASSWORD_SALT);
+  const hashBytes = decodeBase64Secret(env.ADMIN_PASSWORD_HASH);
+  const iterationsRaw = env.ADMIN_PASSWORD_ITERATIONS;
+  const iterations = iterationsRaw === undefined || iterationsRaw === null || iterationsRaw === ""
+    ? DEFAULT_ITERATIONS
+    : Number(iterationsRaw);
+  if (!saltBytes || saltBytes.byteLength < 16) return null;
+  if (!hashBytes || hashBytes.byteLength !== 32) return null;
+  if (!Number.isInteger(iterations) || iterations < 100000 || iterations > 5000000) return null;
+  return {
+    salt: String(env.ADMIN_PASSWORD_SALT).trim(),
+    hash: String(env.ADMIN_PASSWORD_HASH).trim(),
+    iterations,
+    version: passwordVersion(env)
+  };
+}
+
+export function adminLabel(env) {
+  return String(env.ADMIN_LABEL || "Администратор").trim().slice(0, 120) || "Администратор";
+}
+
+async function deleteSession(env, tokenHash) {
+  try {
+    await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(tokenHash).run();
+  } catch {
+    /* ignore */
+  }
 }
 
 export async function authorize(request, env) {
-  const team = String(env.CF_ACCESS_TEAM_DOMAIN || "");
-  const audience = String(env.CF_ACCESS_AUD || "");
-  const allow = String(env.ADMIN_EMAIL || "").toLowerCase();
-  if (!/^[a-z0-9-]+$/i.test(team) || !audience || !allow) {
-    return { ok: false, status: 401 };
-  }
-  const token = request.headers.get("Cf-Access-Jwt-Assertion");
-  if (!token) return { ok: false, status: 401 };
-  const parts = token.split(".");
-  if (parts.length !== 3) return { ok: false, status: 401 };
-  let header;
-  let payload;
+  const token = readCookie(request, SESSION_COOKIE);
+  if (!token || !env.DB) return { ok: false, status: 401 };
+  const tokenHash = await sha256Hex(token);
+  const version = passwordVersion(env);
+  let row;
   try {
-    header = jsonPart(parts[0]);
-    payload = jsonPart(parts[1]);
+    row = await env.DB.prepare("SELECT token_hash, admin_label, expires_at, password_version FROM sessions WHERE token_hash = ?")
+      .bind(tokenHash)
+      .first();
   } catch {
     return { ok: false, status: 401 };
   }
-  if (header.alg !== "RS256") return { ok: false, status: 401 };
-  if (payload.iss !== `https://${team}.cloudflareaccess.com`) return { ok: false, status: 401 };
-  const audiences = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
-  if (!audiences.includes(audience)) return { ok: false, status: 401 };
-  if (!payload.exp || payload.exp * 1000 < Date.now()) return { ok: false, status: 401 };
-  const email = String(payload.email || "").toLowerCase();
-  if (email !== allow) return { ok: false, status: 403 };
-  const jwk = (await certs(team)).find((key) => key.kid === header.kid);
-  if (!jwk) return { ok: false, status: 401 };
-  const key = await crypto.subtle.importKey(
-    "jwk",
-    jwk,
-    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
-    false,
-    ["verify"]
-  );
-  const valid = await crypto.subtle.verify(
-    "RSASSA-PKCS1-v1_5",
-    key,
-    bytes(parts[2]),
-    new TextEncoder().encode(`${parts[0]}.${parts[1]}`)
-  );
-  if (!valid) return { ok: false, status: 401 };
-  return { ok: true, email };
+  if (!row) return { ok: false, status: 401 };
+  if (String(row.password_version || "") !== version) {
+    await deleteSession(env, tokenHash);
+    return { ok: false, status: 401 };
+  }
+  const expires = Date.parse(row.expires_at);
+  if (!Number.isFinite(expires) || expires <= Date.now()) {
+    await deleteSession(env, tokenHash);
+    return { ok: false, status: 401 };
+  }
+  return { ok: true, email: String(row.admin_label || adminLabel(env)), tokenHash };
+}
+
+async function cleanupAuthTables(env) {
+  const now = new Date().toISOString();
+  await env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(now).run();
+  await env.DB.prepare("DELETE FROM login_attempts WHERE updated_at < ? AND (locked_until IS NULL OR locked_until < ?)")
+    .bind(new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(), now)
+    .run();
+}
+
+async function isIpLocked(env, ip, now) {
+  const attempt = await env.DB.prepare("SELECT locked_until FROM login_attempts WHERE ip = ?").bind(ip).first();
+  return Boolean(attempt?.locked_until && Date.parse(attempt.locked_until) > now);
+}
+
+/**
+ * Atomically records a failed login for an IP inside one D1 UPSERT.
+ * failures is incremented with `failures + 1` in SQL, never in JavaScript.
+ * An active locked_until is preserved and not reset by concurrent requests.
+ */
+export async function recordLoginFailure(env, ip, now = Date.now()) {
+  const nowIso = new Date(now).toISOString();
+  const lockUntilIso = new Date(now + LOGIN_LOCK_MS).toISOString();
+  const windowStartIso = new Date(now - LOGIN_WINDOW_MS).toISOString();
+  return env.DB.prepare(RECORD_LOGIN_FAILURE_SQL)
+    .bind(ip, nowIso, lockUntilIso, windowStartIso, LOGIN_MAX_FAILURES)
+    .first();
+}
+
+export async function login(request, env) {
+  if (!env.DB) return json({ error: "База D1 ещё не подключена." }, 503);
+  const config = passwordConfig(env);
+  if (!config) return json({ error: "Вход временно недоступен." }, 503);
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: "Не удалось прочитать данные входа." }, 400);
+  }
+  const password = String(body?.password || "");
+  if (!password || password.length > 200) {
+    return json({ error: "Неверный пароль или вход временно недоступен." }, 401);
+  }
+
+  const ip = clientIp(request);
+  const now = Date.now();
+  try {
+    await cleanupAuthTables(env);
+    if (await isIpLocked(env, ip, now)) {
+      return json({ error: "Неверный пароль или вход временно недоступен." }, 429);
+    }
+
+    const derived = await derivePasswordHash(password, config.salt, config.iterations);
+    const valid = timingSafeEqual(derived, config.hash);
+    if (!valid) {
+      const row = await recordLoginFailure(env, ip, now);
+      const locked = Boolean(row?.locked_until && Date.parse(row.locked_until) > now);
+      return json({ error: "Неверный пароль или вход временно недоступен." }, locked ? 429 : 401);
+    }
+
+    await env.DB.prepare("DELETE FROM login_attempts WHERE ip = ?").bind(ip).run();
+    const token = randomToken(32);
+    const tokenHash = await sha256Hex(token);
+    const label = adminLabel(env);
+    const createdAt = new Date(now).toISOString();
+    const expiresAt = new Date(now + SESSION_TTL_MS).toISOString();
+    await env.DB.prepare(
+      "INSERT INTO sessions (token_hash, admin_label, created_at, expires_at, password_version) VALUES (?, ?, ?, ?, ?)"
+    ).bind(tokenHash, label, createdAt, expiresAt, config.version).run();
+
+    return json(
+      { ok: true, email: label },
+      200,
+      { "set-cookie": sessionCookieHeader(token, Math.floor(SESSION_TTL_MS / 1000)) }
+    );
+  } catch {
+    return json({ error: "Вход временно недоступен." }, 503);
+  }
+}
+
+export async function logout(request, env) {
+  const headers = { "set-cookie": clearSessionCookieHeader() };
+  const token = readCookie(request, SESSION_COOKIE);
+  if (token && env.DB) {
+    const tokenHash = await sha256Hex(token);
+    await deleteSession(env, tokenHash);
+  }
+  return json({ ok: true }, 200, headers);
+}
+
+export function isPublicAdminAsset(path) {
+  const normalized = normalizePath(path);
+  return normalized === "/admin" || normalized === "/admin/" || normalized === "/admin/index.html"
+    || normalized === "/admin/admin.css" || normalized === "/admin/admin.js";
+}
+
+export function isPublicAuthApi(path, method) {
+  const normalizedPath = normalizeApiPath(path);
+  const normalizedMethod = method.toUpperCase();
+  return (normalizedPath === "/api/login" && normalizedMethod === "POST")
+    || (normalizedPath === "/api/logout" && normalizedMethod === "POST");
 }

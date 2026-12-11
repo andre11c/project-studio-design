@@ -1,34 +1,40 @@
-Панель /admin/ не включается, пока ресурсы не созданы в Cloudflare.
+Панель /admin/ использует собственный серверный вход по паролю.
+Cloudflare Access / Zero Trust для CMS не требуется.
 Этот файл ничего не создаёт и ничего не публикует.
 
-1. Cloudflare Dashboard → Workers & Pages → D1 → Create database.
-   Имя: project-studio-design
-   Затем выполните содержимое schema/d1.sql в консоли этой базы.
+1. Cloudflare Dashboard → Workers & Pages → D1.
+   База: project-studio-design
+   Если таблицы контента ещё не созданы, выполните schema/d1.sql.
+   Затем выполните schema/d1-auth.sql для таблиц sessions и login_attempts.
+   Если таблица sessions уже создана без столбца password_version,
+   выполните schema/d1-auth-0.2.sql один раз.
+   Повторный CREATE IF NOT EXISTS безопасен. ALTER повторно может выдать ошибку
+   «duplicate column», если столбец уже есть — это ожидаемо.
 
-2. R2 → Create bucket.
-   Имя: project-studio-design-media
+2. R2 не обязателен. Без MEDIA текстовая CMS работает.
+   Загрузка изображений останется недоступной, пока R2 не подключён отдельно.
 
-3. Zero Trust → Access → Applications → Add an application → Self-hosted.
-   Защитите два пути одного домена сайта:
-   - домен/admin
-   - домен/api
-   Policy: Allow, Include → Emails → один адрес администратора.
-   В настройках приложения скопируйте Application Audience (AUD) Tag
-   и название команды из адреса вида название.cloudflareaccess.com.
-
-4. Workers & Pages → проект сайта → Settings → Functions.
-   Bindings:
+3. Workers & Pages → проект сайта → Settings → Functions.
+   Binding:
    - D1 database, имя переменной DB, база project-studio-design
-   - R2 bucket, имя переменной MEDIA, бакет project-studio-design-media
-   Environment variables, не в репозиторий:
-   - CF_ACCESS_TEAM_DOMAIN = название команды без домена cloudflareaccess.com
-   - CF_ACCESS_AUD = AUD Tag приложения
-   - ADMIN_EMAIL = тот же адрес, что в политике Access
 
-5. После этого опубликуйте проект как Cloudflare Pages из корня репозитория.
+4. Settings → Variables and Secrets.
+   Сгенерируйте значения локально на своей машине:
+     node tools/make-password.mjs
+   Пароль вводится скрыто и не передаётся аргументом командной строки.
+   Добавьте в Secrets / Environment Variables, не в Git:
+   - ADMIN_PASSWORD_SALT
+   - ADMIN_PASSWORD_HASH
+   - ADMIN_PASSWORD_ITERATIONS = 210000
+   - ADMIN_PASSWORD_VERSION = 1
+   - ADMIN_LABEL = подпись администратора в панели
+   Открытый пароль в Cloudflare и в репозиторий не записывайте.
+   После смены пароля увеличьте ADMIN_PASSWORD_VERSION. Старые сессии станут недействительны.
+
+5. Опубликуйте проект Cloudflare Pages из корня репозитория.
    Команда сборки не нужна. Каталог вывода: корень.
-   Не запускайте wrangler для создания базы, бакета и Access из этого репозитория,
-   пока шаги выше не сделаны вручную.
 
-Пока привязок нет, публичные страницы остаются статическими.
-Запросы к /admin/ и /api/ отклоняются: пароля на сайте нет.
+Пока DB или секреты пароля не заданы, вход недоступен.
+Публичные страницы остаются статическими до первого сохранения в CMS.
+Запросы к /api/content и операциям записи без сессии отклоняются.
+Cookie сессии: __Host-psd_session (HttpOnly, Secure, SameSite=Strict, Path=/).
