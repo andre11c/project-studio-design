@@ -10,12 +10,12 @@
 | --- | --- | --- |
 | `origin/master` | `643d015` | Production Git tip (PBKDF2 cap). Pages Production tracks this unless dashboard override. |
 | Local `master` | `565e6ac` | **Ahead of origin by 1** (publication pipeline fix) — not pushed to `origin/master`. |
-| `origin/engineering/publication-pipeline` | `4eda6c0` | Includes `565e6ac` … routing fix + this merge plan. |
+| `origin/engineering/publication-pipeline` | `089d28a` | Includes `565e6ac` … routing fix + merge plan. |
 | Merge-base (`origin/master`…engineering) | `643d015` | Fast-forward / linear history onto origin/master. |
 
 ### Ahead / behind (`origin/master`…`origin/engineering/publication-pipeline`)
 
-- Engineering **ahead 8**, behind **0**.
+- Engineering **ahead 9**, behind **0**.
 - Commits to bring into master:
 
 1. `565e6ac` — stabilize CMS publication pipeline  
@@ -25,7 +25,8 @@
 5. `6c2d3d9` — harden engagement APIs (audit 1.2)  
 6. `269927d` — deploy rehearsal + publication create contract  
 7. `aef0d60` — URL-based `resolveApiRoute` (unknown_operation fix)  
-8. `4eda6c0` — merge plan documentation
+8. `4eda6c0` — merge plan documentation  
+9. `089d28a` — merge plan tip SHA sync
 
 ## 2. Change summary (32 files, +2946 / −49)
 
@@ -129,7 +130,7 @@
 
 1. Confirm working trees clean on the machine performing merge (exclude intentional untracked ops notes).
 2. `git fetch origin`
-3. Ensure engineering tip is `aef0d60` (or newer agreed SHA) on `origin/engineering/publication-pipeline`.
+3. Ensure engineering tip is `089d28a` (or newer agreed SHA) on `origin/engineering/publication-pipeline`.
 4. Create PR or local merge:  
    `origin/engineering/publication-pipeline` → `master`  
    Prefer GitHub PR for review; **no force-push**.
