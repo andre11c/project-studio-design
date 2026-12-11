@@ -477,6 +477,9 @@
     var listItems = filteredPublications();
     var listHtml = listItems.map(function (item) {
       var unpublish = item.status === "published" ? '<button type="button" data-unpublish="' + escapeAttr(item.id) + '">Снять с публикации</button>' : "";
+      var openLink = item.status === "published" && item.slug
+        ? '<a class="text-link" href="/publications/' + escapeAttr(item.slug) + '/" target="_blank" rel="noopener noreferrer">Открыть</a>'
+        : "";
       return '<article class="admin-card" data-pub-card="' + escapeAttr(item.id) + '">'
         + "<h3>" + escapeText(item.title) + "</h3>"
         + '<p class="status">' + escapeText(item.status === "published" ? "опубликовано" : "черновик")
@@ -485,10 +488,12 @@
         + (item.slug ? " · /" + escapeText(item.slug) + "/" : "")
         + "</p>"
         + '<div class="admin-actions"><button type="button" data-edit="' + escapeAttr(item.id) + '">Править</button>' + unpublish
+        + openLink
         + '<button type="button" data-delete="' + escapeAttr(item.id) + '">Удалить</button></div></article>';
     }).join("") || '<p class="notice">Нет публикаций по текущему фильтру.</p>';
 
-    panel.innerHTML = '<form class="editor" id="publication"><h2>' + (draft.id ? "Редактирование" : "Новая публикация") + "</h2>"
+    panel.innerHTML = '<form class="editor" id="publication"><div class="editor-head"><h2>' + (draft.id ? "Редактирование" : "Новая публикация") + "</h2>"
+      + (draft.id ? '<button type="button" data-new-publication>Новая</button>' : "") + "</div>"
       + field("Заголовок", draft.title, "title") + field("Описание", draft.summary, "summary", true) + field("Адрес", draft.slug, "slug")
       + '<p class="notice" data-slug-hint>' + (draft.slug
         ? ("Публичный путь: /publications/" + escapeText(draft.slug) + "/")
@@ -517,6 +522,16 @@
       var status = event.submitter ? event.submitter.getAttribute("data-status") : "draft";
       savePublication(status);
     });
+    var newPublication = panel.querySelector("[data-new-publication]");
+    if (newPublication) {
+      newPublication.addEventListener("click", function () {
+        syncDraftFromForm();
+        if ((draft.title || draft.summary || (draft.blocks && draft.blocks.length)) && !window.confirm("Сбросить текущую форму и начать новую публикацию?")) return;
+        draft = emptyPublication();
+        renderPublications();
+        showSuccess("Форма очищена для новой публикации.");
+      });
+    }
     var slugInput = document.querySelector('#publication [data-key="slug"]');
     var slugHint = document.querySelector("[data-slug-hint]");
     if (slugInput && slugHint) {

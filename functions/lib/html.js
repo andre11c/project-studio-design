@@ -183,7 +183,7 @@ export function plans(state) {
     { path: "/directions/", shell: "/directions/", title: "Направления — Project Studio Design", description: state.pages.directions.lede, main: directionsMain(state), current: "/directions/" },
     ...visibleDirections.map((item, index) => ({ path: `/directions/${item.slug}/`, shell: "/directions/graphic-design/", title: `${item.title} — Project Studio Design`, description: item.summary, main: directionMain(state, item, index), current: "/directions/" })),
     { path: "/products/", shell: "/products/", title: "Продукты — Project Studio Design", description: state.pages.products.lede, main: productsMain(state), current: "/products/" },
-    { path: "/publications/", shell: "/publications/", title: "Публикации — Project Studio Design", description: state.pages.publications.lede, main: publicationsMain(state), current: "/publications/" },
+    { path: "/publications/", shell: "/publications/", title: "Публикации — Project Studio Design", description: published.length ? `${state.pages.publications.lede} Сейчас доступно материалов: ${published.length}.` : state.pages.publications.lede, main: publicationsMain(state), current: "/publications/" },
     ...published.map((item) => ({
       path: `/publications/${item.slug}/`,
       shell: "/publications/",
