@@ -187,6 +187,8 @@ check("home latest sorts newest before older", homeOlderAt < 0 || homeNewerAt < 
 const articleHtml = articleMain(state, listed);
 check("article title rendered", articleHtml.includes(`<h1>${title}</h1>`) || articleHtml.includes(title));
 check("article source link", articleHtml.includes(sourceUrl) && articleHtml.includes("noopener"));
+check("article comments form supports replies", articleHtml.includes("data-comment-parent") && articleHtml.includes("data-reply-cancel"));
+check("article comments show loading state", articleHtml.includes("Загрузка комментариев"));
 
 const planned = plans(state);
 const articlePlan = planned.find((item) => item.path === `/publications/${slug}/`);
