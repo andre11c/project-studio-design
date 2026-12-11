@@ -9,26 +9,29 @@ Updated: 2026-12-11
 ## Completed
 
 - Production auth recovery (PBKDF2 capped at 100000 for hosted Workers).
-- Publication pipeline stabilization:
+- Publication pipeline stabilization (`565e6ac`):
   - preserve `position` on edit
   - import HTTP 400 on failure
   - harden `overlay` JSON parsing
   - transliterated `slugFromTitle`
   - CMS success/error feedback for save/import
   - `tools/publication-check.mjs`
+- Multi-source adapters (`6e7f55c`):
+  - `functions/lib/sources.js` + `GET /api/sources`
+  - Telegram/VK safe manual stubs (no fake metadata)
+  - CMS feedback for unpublish/delete
+  - docs under `docs/engineering/`
 
 ## In progress
 
-- Multi-source publication adapters (VC.ru live; Telegram/VK stubs + docs).
-- CMS operator feedback for unpublish/delete.
-- Engineering documentation set.
+- Publication platform expansion (search, analytics design, richer CMS).
 
 ## Next
 
-1. Shared import adapter interface + Telegram/VK safe stubs (no fake data, no tokens required to boot).
-2. Expand CMS flash messages for unpublish/delete.
-3. Publication view model notes for site views vs external stats (design only until schema migration approved).
-4. Search foundation (read-only D1/content search) after adapters land.
+1. Local schema draft for site view counters (no Production migration yet).
+2. Read-only publication search API + CMS/public UI.
+3. Comment moderation foundation (spam-safe, no public open posting without limits).
+4. Expand TESTING.md / DEPLOYMENT.md.
 
 ## Blocked / needs permission
 
