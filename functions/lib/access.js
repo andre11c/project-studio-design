@@ -5,7 +5,9 @@ export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 export const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 export const LOGIN_LOCK_MS = 30 * 60 * 1000;
 export const LOGIN_MAX_FAILURES = 5;
-const DEFAULT_ITERATIONS = 210000;
+// Hosted Cloudflare Workers reject PBKDF2 above 100000 iterations (NotSupportedError).
+const DEFAULT_ITERATIONS = 100000;
+const MAX_ITERATIONS = 100000;
 const DEFAULT_PASSWORD_VERSION = "1";
 
 export const RECORD_LOGIN_FAILURE_SQL = `
@@ -141,7 +143,7 @@ export function inspectPasswordConfig(env) {
   const iterations = iterationsRaw === undefined || iterationsRaw === null || iterationsRaw === ""
     ? DEFAULT_ITERATIONS
     : Number(iterationsRaw);
-  if (!Number.isInteger(iterations) || iterations < 100000 || iterations > 5000000) {
+  if (!Number.isInteger(iterations) || iterations < 100000 || iterations > MAX_ITERATIONS) {
     return { ok: false, detail: "cfg_iterations_invalid" };
   }
 

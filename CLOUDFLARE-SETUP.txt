@@ -25,7 +25,8 @@ Cloudflare Access / Zero Trust для CMS не требуется.
    Добавьте в Secrets / Environment Variables, не в Git:
    - ADMIN_PASSWORD_SALT
    - ADMIN_PASSWORD_HASH
-   - ADMIN_PASSWORD_ITERATIONS = 210000
+   - ADMIN_PASSWORD_ITERATIONS = 100000
+     (hosted Workers reject PBKDF2 above 100000 iterations)
    - ADMIN_PASSWORD_VERSION = 1
    - ADMIN_LABEL = подпись администратора в панели
    Открытый пароль в Cloudflare и в репозиторий не записывайте.

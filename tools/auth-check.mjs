@@ -198,7 +198,7 @@ function check(name, value) {
 
 const salt = bytesToBase64(crypto.getRandomValues(new Uint8Array(16)));
 const password = "correct-horse-battery";
-const iterations = 210000;
+const iterations = 100000;
 const hash = await derivePasswordHash(password, salt, iterations);
 const baseEnv = {
   ADMIN_PASSWORD_SALT: salt,
@@ -405,6 +405,8 @@ const inspectShortHash = inspectPasswordConfig({ ...baseEnv, ADMIN_PASSWORD_HASH
 check("inspect short hash", !inspectShortHash.ok && inspectShortHash.detail === "cfg_hash_length");
 const inspectBadIter = inspectPasswordConfig({ ...baseEnv, ADMIN_PASSWORD_ITERATIONS: "999" });
 check("inspect bad iterations", !inspectBadIter.ok && inspectBadIter.detail === "cfg_iterations_invalid");
+const inspectHighIter = inspectPasswordConfig({ ...baseEnv, ADMIN_PASSWORD_ITERATIONS: "210000" });
+check("inspect workers pbkdf2 cap", !inspectHighIter.ok && inspectHighIter.detail === "cfg_iterations_invalid");
 const inspectOk = inspectPasswordConfig(baseEnv);
 check("inspect valid config", inspectOk.ok === true && Boolean(inspectOk.config));
 check("inspect failure omits secrets", !("salt" in inspectMissingSalt) && !("hash" in inspectMissingSalt) && !("config" in inspectMissingSalt));
@@ -467,6 +469,7 @@ await expectAuthConfig({ ADMIN_PASSWORD_HASH: "" }, "cfg_hash_missing");
 await expectAuthConfig({ ADMIN_PASSWORD_HASH: "%%%not-base64%%%" }, "cfg_hash_invalid");
 await expectAuthConfig({ ADMIN_PASSWORD_HASH: bytesToBase64(new Uint8Array(16)) }, "cfg_hash_length");
 await expectAuthConfig({ ADMIN_PASSWORD_ITERATIONS: "999" }, "cfg_iterations_invalid");
+await expectAuthConfig({ ADMIN_PASSWORD_ITERATIONS: "210000" }, "cfg_iterations_invalid");
 
 const runtimeFail = envWithDb();
 const realPrepare = runtimeFail.env.DB.prepare.bind(runtimeFail.env.DB);

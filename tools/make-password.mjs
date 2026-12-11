@@ -85,7 +85,8 @@ if (first.length > 200) {
   process.exit(1);
 }
 
-const iterations = 210000;
+// Must stay at 100000: hosted Cloudflare Workers reject higher PBKDF2 iteration counts.
+const iterations = 100000;
 const salt = bytesToBase64(crypto.getRandomValues(new Uint8Array(16)));
 const hash = await derivePasswordHash(first, salt, iterations);
 
