@@ -12,10 +12,17 @@ Cloudflare Access / Zero Trust для CMS не требуется.
    «duplicate column», если столбец уже есть — это ожидаемо.
 
 2. R2 для обложек и изображений в статьях.
-   Binding: MEDIA → bucket (например project-studio-design-media).
+   Binding: MEDIA → bucket project-studio-design-media.
    Без MEDIA текстовая CMS работает, но /api/media вернёт 503.
-   В wrangler.toml binding MEDIA не указан: выкладка Pages падает, если бакета
-   с таким именем в аккаунте нет. Для локального симулятора:
+   Сейчас R2 в аккаунте не включён, поэтому бакет из API не создаётся.
+   Включите R2 в Dashboard → R2 Object Storage и примите условия.
+   Затем создайте бакет project-studio-design-media и привяжите его:
+   Workers & Pages → project-studio-design → Settings → Bindings →
+   Production → R2 bucket, variable name MEDIA.
+   В wrangler.toml binding не указан, пока бакета нет: иначе выкладка Pages
+   падает с ошибкой «bucket not found». После появления бакета добавьте:
+   [[r2_buckets]] binding = "MEDIA" bucket_name = "project-studio-design-media"
+   Для локального симулятора:
    npx wrangler pages dev . --r2 MEDIA=project-studio-design-media --persist-to .wrangler/state
 
 3. Workers & Pages → проект сайта → Settings → Functions.
