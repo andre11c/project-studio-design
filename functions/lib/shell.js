@@ -10,6 +10,16 @@ export function applyShell(html, plan) {
   next = put(next, /(<meta name="description" content=")[^"]*(")/, plan.description);
   next = put(next, /(<meta property="og:title" content=")[^"]*(")/, plan.title);
   next = put(next, /(<meta property="og:description" content=")[^"]*(")/, plan.description);
+  if (plan.ogType) {
+    next = put(next, /(<meta property="og:type" content=")[^"]*(")/, plan.ogType);
+  }
+  if (plan.ogImage) {
+    next = put(next, /(<meta property="og:image" content=")[^"]*(")/, plan.ogImage);
+    next = put(next, /(<meta name="twitter:image" content=")[^"]*(")/, plan.ogImage);
+  }
+  if (plan.ogImageAlt) {
+    next = put(next, /(<meta property="og:image:alt" content=")[^"]*(")/, plan.ogImageAlt);
+  }
   next = next.replace(/<link rel="canonical" href="[^"]*">/, () => `<link rel="canonical" href="${escapeHtml(plan.path)}">`);
   if (plan.current === "/") {
     next = next.replace('<a href="/">Главная</a>', '<a href="/" aria-current="page">Главная</a>');

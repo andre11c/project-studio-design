@@ -14,6 +14,18 @@ function crumbs(items) {
   return `<div class="wrap crumb-wrap"><nav class="crumbs" aria-label="Навигационная цепочка">${items.map((item, index) => index === items.length - 1 ? `<span aria-current="page">${escapeHtml(item[1])}</span>` : `<a href="${escapeHtml(item[0])}">${escapeHtml(item[1])}</a>`).join('<span aria-hidden="true">/</span>')}</nav></div>`;
 }
 
+function publishedByRecency(state) {
+  return state.publications
+    .filter((item) => item.status === "published")
+    .slice()
+    .sort((a, b) => {
+      const tb = Date.parse(b.date) || 0;
+      const ta = Date.parse(a.date) || 0;
+      if (tb !== ta) return tb - ta;
+      return (Number(b.position) || 0) - (Number(a.position) || 0);
+    });
+}
+
 export function homeMain(state) {
   const page = state.pages.home;
   const directions = state.directions.filter((item) => item.status !== "hidden");
@@ -49,7 +61,7 @@ export function homeMain(state) {
     <div class="cards">${products.map((item, index) => `<article class="card"><p class="meta"><span class="num">${number(index + 1)}</span><span>${escapeHtml(item.category)}</span></p><h3>${escapeHtml(item.name)}</h3><p class="status">${escapeHtml(item.status)}</p><p>${escapeHtml(item.summary)}</p>${item.href ? external(item.href, item.linkLabel || "Открыть") : `<p class="status">Публичной ссылки нет</p>`}</article>`).join("")}</div>
   </div></section>
   <section class="block"><div class="wrap"><div class="section-head"><p class="kicker">04 — Публикации</p><h2>${escapeHtml(page.publicationsTitle)}</h2><p>${escapeHtml(page.publicationsNote)}</p></div>${(() => {
-    const latest = state.publications.filter((item) => item.status === "published").slice(0, 3);
+    const latest = publishedByRecency(state).slice(0, 3);
     if (!latest.length) {
       return `<p><a class="text-link" href="/publications/">Открыть раздел публикаций</a></p>`;
     }
@@ -98,7 +110,7 @@ export function productsMain(state) {
 
 export function publicationsMain(state) {
   const page = state.pages.publications;
-  const items = state.publications.filter((item) => item.status === "published");
+  const items = publishedByRecency(state);
   const list = items.length
     ? `<div class="pub-toolbar"><label class="pub-search">Поиск по материалам<input type="search" data-pub-search placeholder="Название или фрагмент описания" autocomplete="off"></label><div class="filters" data-filters role="group" aria-label="Категории публикаций"><button type="button" data-filter="all" aria-pressed="true">Все</button>${state.categories.map((category) => `<button type="button" data-filter="${escapeHtml(category.id)}" aria-pressed="false">${escapeHtml(category.title)}</button>`).join("")}</div></div><div class="entries" data-entries>${items.map((item) => {
       const category = state.categories.find((entry) => entry.id === item.category);
@@ -138,7 +150,7 @@ export function contactsMain(state) {
 
 export function plans(state) {
   const visibleDirections = state.directions.filter((item) => item.status !== "hidden");
-  const published = state.publications.filter((item) => item.status === "published");
+  const published = publishedByRecency(state);
   return [
     { path: "/", shell: "/", title: "Project Studio Design — независимый проект о дизайне, технологиях и знаниях", description: "Официальный сайт Project Studio Design: направления, собственные продукты, публикации и официальные площадки независимого проекта.", main: homeMain(state), current: "/" },
     { path: "/about/", shell: "/about/", title: "О проекте — Project Studio Design", description: state.pages.about.lede, main: aboutMain(state), current: "/about/" },
@@ -146,7 +158,17 @@ export function plans(state) {
     ...visibleDirections.map((item, index) => ({ path: `/directions/${item.slug}/`, shell: "/directions/graphic-design/", title: `${item.title} — Project Studio Design`, description: item.summary, main: directionMain(state, item, index), current: "/directions/" })),
     { path: "/products/", shell: "/products/", title: "Продукты — Project Studio Design", description: state.pages.products.lede, main: productsMain(state), current: "/products/" },
     { path: "/publications/", shell: "/publications/", title: "Публикации — Project Studio Design", description: state.pages.publications.lede, main: publicationsMain(state), current: "/publications/" },
-    ...published.map((item) => ({ path: `/publications/${item.slug}/`, shell: "/publications/", title: `${item.title} — Project Studio Design`, description: item.summary, main: articleMain(state, item), current: "/publications/" })),
+    ...published.map((item) => ({
+      path: `/publications/${item.slug}/`,
+      shell: "/publications/",
+      title: `${item.title} — Project Studio Design`,
+      description: item.summary,
+      main: articleMain(state, item),
+      current: "/publications/",
+      ogType: "article",
+      ogImage: item.coverKey ? `/media/${item.coverKey}` : "",
+      ogImageAlt: item.title
+    })),
     { path: "/media/", shell: "/media/", title: "Медиа — официальные площадки Project Studio Design", description: state.pages.media.lede, main: mediaMain(state), current: "/media/" },
     { path: "/contacts/", shell: "/contacts/", title: "Контакты — Project Studio Design", description: state.pages.contacts.lede, main: contactsMain(state), current: "/contacts/" }
   ];

@@ -301,7 +301,10 @@ export async function onRequest(context) {
       description: record.body.summary,
       // Preview must not expose live comment posting for draft/fake ids.
       main: articleMain(previewState, { ...record.body, id: "" }),
-      current: "/publications/"
+      current: "/publications/",
+      ogType: "article",
+      ogImage: record.body.coverKey ? `/media/${record.body.coverKey}` : "",
+      ogImageAlt: record.body.title
     }).replace("</head>", '<meta name="robots" content="noindex"></head>');
     return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
   }

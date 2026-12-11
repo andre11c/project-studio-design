@@ -150,6 +150,40 @@ const homeHtml = homeMain(state);
 check("home shows latest publication", homeHtml.includes(title) && homeHtml.includes(`/publications/${slug}/`));
 check("home keeps publications section link", homeHtml.includes("/publications/"));
 
+const older = publicationFrom({
+  title: "Старая публикация для проверки порядка",
+  summary: "Должна оказаться ниже более новой.",
+  slug: "staraya-publikaciya-poryadok",
+  status: "published",
+  category: "articles",
+  date: "2020-01-01",
+  blocks: [{ type: "paragraph", text: "Старый текст." }]
+}, "pub-old-order");
+check("older publication valid", !older.error);
+await saveRecord(env, older);
+const newer = publicationFrom({
+  title: "Новая публикация для проверки порядка",
+  summary: "Должна быть первой в списке и на главной.",
+  slug: "novaya-publikaciya-poryadok",
+  status: "published",
+  category: "articles",
+  date: "2030-06-15",
+  coverKey: "11111111-1111-4111-8111-111111111111",
+  blocks: [{ type: "paragraph", text: "Новый текст." }]
+}, "pub-new-order");
+check("newer publication valid", !newer.error);
+await saveRecord(env, newer);
+state = await loadState(env);
+const orderedListHtml = publicationsMain(state);
+const newerAt = orderedListHtml.indexOf("Новая публикация для проверки порядка");
+const olderAt = orderedListHtml.indexOf("Старая публикация для проверки порядка");
+check("list sorts newest first", newerAt >= 0 && olderAt >= 0 && newerAt < olderAt);
+const orderedHomeHtml = homeMain(state);
+const homeNewerAt = orderedHomeHtml.indexOf("Новая публикация для проверки порядка");
+const homeOlderAt = orderedHomeHtml.indexOf("Старая публикация для проверки порядка");
+check("home latest prefers newest date", homeNewerAt >= 0);
+check("home latest sorts newest before older", homeOlderAt < 0 || homeNewerAt < homeOlderAt);
+
 const articleHtml = articleMain(state, listed);
 check("article title rendered", articleHtml.includes(`<h1>${title}</h1>`) || articleHtml.includes(title));
 check("article source link", articleHtml.includes(sourceUrl) && articleHtml.includes("noopener"));
@@ -157,9 +191,29 @@ check("article source link", articleHtml.includes(sourceUrl) && articleHtml.incl
 const planned = plans(state);
 const articlePlan = planned.find((item) => item.path === `/publications/${slug}/`);
 const listPlan = planned.find((item) => item.path === "/publications/");
+const coveredPlan = planned.find((item) => item.path === "/publications/novaya-publikaciya-poryadok/");
 check("plans include article path", Boolean(articlePlan));
 check("plans include publications index", Boolean(listPlan));
 check("article plan uses article main", articlePlan.main.includes(title));
+check("covered article plan sets og image", coveredPlan?.ogImage === "/media/11111111-1111-4111-8111-111111111111");
+check("covered article plan sets og type", coveredPlan?.ogType === "article");
+
+const { applyShell } = await import("../functions/lib/shell.js");
+const shellSample = `<!doctype html><html><head>
+<title>x</title>
+<meta name="description" content="d">
+<meta property="og:title" content="t">
+<meta property="og:description" content="d">
+<meta property="og:type" content="website">
+<meta property="og:image" content="/assets/og.png">
+<meta property="og:image:alt" content="Project Studio Design">
+<meta name="twitter:image" content="/assets/og.png">
+<link rel="canonical" href="/">
+</head><body><header><a href="/publications/">Публикации</a></header><main id="content"></main></body></html>`;
+const shelled = applyShell(shellSample, coveredPlan);
+check("applyShell uses cover as og:image", shelled.includes('property="og:image" content="/media/11111111-1111-4111-8111-111111111111"'));
+check("applyShell uses cover as twitter:image", shelled.includes('name="twitter:image" content="/media/11111111-1111-4111-8111-111111111111"'));
+check("applyShell sets og:type article", shelled.includes('property="og:type" content="article"'));
 
 const edited = publicationFrom({
   ...listed,
