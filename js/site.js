@@ -81,19 +81,40 @@
   }
 
   var filters = document.querySelector("[data-filters]");
-  var entries = document.querySelectorAll("[data-category]");
-  if (filters && entries.length) {
+  var searchInput = document.querySelector("[data-pub-search]");
+  var emptyFilter = document.querySelector("[data-pub-empty]");
+  var activeFilter = "all";
+  var activeQuery = "";
+
+  function applyPublicationFilters() {
+    var visible = 0;
+    document.querySelectorAll("[data-entries] .entry, .entries .entry").forEach(function (entry) {
+      var categoryOk = activeFilter === "all" || entry.getAttribute("data-category") === activeFilter;
+      var hay = (entry.getAttribute("data-search") || entry.textContent || "").toLowerCase();
+      var queryOk = !activeQuery || hay.indexOf(activeQuery) >= 0;
+      var show = categoryOk && queryOk;
+      entry.hidden = !show;
+      if (show) visible += 1;
+    });
+    if (emptyFilter) emptyFilter.hidden = visible !== 0;
+  }
+
+  if (filters) {
     filters.addEventListener("click", function (event) {
       var button = event.target.closest("button[data-filter]");
       if (!button) return;
-      var value = button.getAttribute("data-filter");
+      activeFilter = button.getAttribute("data-filter") || "all";
       filters.querySelectorAll("button").forEach(function (item) {
         item.setAttribute("aria-pressed", item === button ? "true" : "false");
       });
-      entries.forEach(function (entry) {
-        var show = value === "all" || entry.getAttribute("data-category") === value;
-        entry.hidden = !show;
-      });
+      applyPublicationFilters();
+    });
+  }
+
+  if (searchInput) {
+    searchInput.addEventListener("input", function () {
+      activeQuery = String(searchInput.value || "").trim().toLowerCase();
+      applyPublicationFilters();
     });
   }
 

@@ -48,7 +48,16 @@ export function homeMain(state) {
   <section class="block band"><div class="wrap"><div class="section-head"><p class="kicker">03 — Продукты</p><h2>${escapeHtml(page.productsTitle)}</h2><p>${escapeHtml(page.productsNote)}</p></div>
     <div class="cards">${products.map((item, index) => `<article class="card"><p class="meta"><span class="num">${number(index + 1)}</span><span>${escapeHtml(item.category)}</span></p><h3>${escapeHtml(item.name)}</h3><p class="status">${escapeHtml(item.status)}</p><p>${escapeHtml(item.summary)}</p>${item.href ? external(item.href, item.linkLabel || "Открыть") : `<p class="status">Публичной ссылки нет</p>`}</article>`).join("")}</div>
   </div></section>
-  <section class="block"><div class="wrap"><div class="section-head"><p class="kicker">04 — Публикации</p><h2>${escapeHtml(page.publicationsTitle)}</h2><p>${escapeHtml(page.publicationsNote)}</p></div><p><a class="text-link" href="/publications/">Открыть раздел публикаций</a></p></div></section>
+  <section class="block"><div class="wrap"><div class="section-head"><p class="kicker">04 — Публикации</p><h2>${escapeHtml(page.publicationsTitle)}</h2><p>${escapeHtml(page.publicationsNote)}</p></div>${(() => {
+    const latest = state.publications.filter((item) => item.status === "published").slice(0, 3);
+    if (!latest.length) {
+      return `<p><a class="text-link" href="/publications/">Открыть раздел публикаций</a></p>`;
+    }
+    return `<div class="entries entries--compact">${latest.map((item) => {
+      const category = state.categories.find((entry) => entry.id === item.category);
+      return `<article class="entry"><p class="meta"><span>${escapeHtml(category ? category.title : item.category)}</span><time datetime="${escapeHtml(item.date)}">${escapeHtml(item.date)}</time></p><h3><a href="/publications/${escapeHtml(item.slug)}/">${escapeHtml(item.title)}</a></h3><p>${escapeHtml(item.summary)}</p></article>`;
+    }).join("")}</div><p style="margin-top:1.25rem"><a class="text-link" href="/publications/">Все публикации</a></p>`;
+  })()}</div></section>
   <section class="block band"><div class="wrap"><div class="section-head"><p class="kicker">05 — Площадки</p><h2>${escapeHtml(page.mediaTitle)}</h2><p>${escapeHtml(page.mediaNote)}</p></div>${platformList(platforms)}</div></section>`;
 }
 
@@ -91,10 +100,10 @@ export function publicationsMain(state) {
   const page = state.pages.publications;
   const items = state.publications.filter((item) => item.status === "published");
   const list = items.length
-    ? `<div class="filters" data-filters role="group" aria-label="Категории публикаций"><button type="button" data-filter="all" aria-pressed="true">Все</button>${state.categories.map((category) => `<button type="button" data-filter="${escapeHtml(category.id)}" aria-pressed="false">${escapeHtml(category.title)}</button>`).join("")}</div><div class="entries">${items.map((item) => {
+    ? `<div class="pub-toolbar"><label class="pub-search">Поиск по материалам<input type="search" data-pub-search placeholder="Название или фрагмент описания" autocomplete="off"></label><div class="filters" data-filters role="group" aria-label="Категории публикаций"><button type="button" data-filter="all" aria-pressed="true">Все</button>${state.categories.map((category) => `<button type="button" data-filter="${escapeHtml(category.id)}" aria-pressed="false">${escapeHtml(category.title)}</button>`).join("")}</div></div><div class="entries" data-entries>${items.map((item) => {
       const category = state.categories.find((entry) => entry.id === item.category);
-      return `<article class="entry" data-category="${escapeHtml(item.category)}"><p class="meta"><span>${escapeHtml(category ? category.title : item.category)}</span><time datetime="${escapeHtml(item.date)}">${escapeHtml(item.date)}</time></p><h3><a href="/publications/${escapeHtml(item.slug)}/">${escapeHtml(item.title)}</a></h3><p>${escapeHtml(item.summary)}</p></article>`;
-    }).join("")}</div>`
+      return `<article class="entry" data-category="${escapeHtml(item.category)}" data-search="${escapeHtml(`${item.title} ${item.summary} ${category ? category.title : item.category}`.toLowerCase())}"><p class="meta"><span>${escapeHtml(category ? category.title : item.category)}</span><time datetime="${escapeHtml(item.date)}">${escapeHtml(item.date)}</time></p><h3><a href="/publications/${escapeHtml(item.slug)}/">${escapeHtml(item.title)}</a></h3><p>${escapeHtml(item.summary)}</p></article>`;
+    }).join("")}</div><p class="empty" data-pub-empty hidden role="status">По этому запросу ничего не найдено. Сбросьте поиск или выберите другую категорию.</p>`
     : `<div class="empty" role="status"><p>Опубликованных материалов пока нет.</p><p>Когда текст будет готов, он появится здесь карточкой. Ссылок на несуществующие статьи на сайте нет.</p></div><div class="section-head" style="margin-top:2.5rem"><h2>Категории, которые уже предусмотрены</h2></div><ul class="principles">${state.categories.map((item, index) => `<li><span class="num">${number(index + 1)}</span><p><strong>${escapeHtml(item.title)}.</strong> ${escapeHtml(item.text)}</p></li>`).join("")}</ul>`;
   return `${crumbs([["/", "Главная"], ["/publications/", "Публикации"]])}
     <header class="wrap page-hero"><p class="kicker">Публикации</p><h1>${escapeHtml(page.title)}</h1><p class="lede">${escapeHtml(page.lede)}</p></header>

@@ -9,6 +9,18 @@
   var loginError = document.querySelector("#login-error");
   var logoutButton = document.querySelector("#logout");
   var draft = emptyPublication();
+  var listQuery = "";
+  var listStatus = "all";
+
+  var BLOCK_LABELS = {
+    heading: "Подзаголовок",
+    paragraph: "Абзац",
+    list: "Список",
+    quote: "Цитата",
+    link: "Ссылка",
+    image: "Изображение",
+    divider: "Разделитель"
+  };
 
   function emptyPublication() {
     return { title: "", summary: "", slug: "", category: "articles", date: "", author: "", sourceName: "", sourceUrl: "", externalId: "", coverKey: "", status: "draft", blocks: [] };
@@ -205,27 +217,156 @@
       var box = document.querySelector("#sources-list");
       if (!box) return;
       box.innerHTML = (result.sources || []).map(function (item) {
-        return '<article class="admin-card"><h3>' + escapeText(item.label) + '</h3><p class="status">' + escapeText(item.readinessLabel || item.readiness) + "</p><p class="notice">Режим: " + escapeText(item.mode || "") + (item.secret ? ". Секрет: " + escapeText(item.secret) : "") + "</p></article>";
+        return '<article class="admin-card"><h3>' + escapeText(item.label) + '</h3><p class="status">' + escapeText(item.readinessLabel || item.readiness) + '</p><p class="notice">Режим: ' + escapeText(item.mode || "") + (item.secret ? ". Секрет: " + escapeText(item.secret) : "") + "</p></article>";
       }).join("") || '<p class="notice">Каталог источников пуст.</p>';
     }).catch(showError);
   }
 
-  function renderPublications() {
-    var blocks = draft.blocks.map(function (block, index) {
-      return '<p class="notice">' + escapeText(block.type) + " " + escapeText(block.text || block.label || "") + ' <button type="button" data-remove="' + index + '">Убрать</button></p>';
+  function categorySelect(value) {
+    var current = value || "articles";
+    var options = (state.categories || []).map(function (item) {
+      return '<option value="' + escapeAttr(item.id) + '"' + (item.id === current ? " selected" : "") + ">"
+        + escapeText(item.title) + " (" + escapeText(item.id) + ")</option>";
     }).join("");
+    if (!options) {
+      options = '<option value="articles">articles</option>';
+    }
+    return '<label>Категория<select data-key="category">' + options + "</select></label>";
+  }
+
+  function categoryTitle(id) {
+    var found = (state.categories || []).find(function (item) { return item.id === id; });
+    return found ? found.title : id;
+  }
+
+  function renderBlockEditor(block, index) {
+    var label = BLOCK_LABELS[block.type] || block.type;
+    var body = "";
+    if (block.type === "heading") {
+      body = '<label>Текст<input data-block-field="text" value="' + escapeAttr(block.text || "") + '"></label>'
+        + '<label>Уровень<select data-block-field="level">'
+        + '<option value="2"' + (block.level !== 3 ? " selected" : "") + ">H2</option>"
+        + '<option value="3"' + (block.level === 3 ? " selected" : "") + ">H3</option>"
+        + "</select></label>";
+    } else if (block.type === "paragraph" || block.type === "quote") {
+      body = '<label>Текст<textarea data-block-field="text" rows="5">' + escapeText(block.text || "") + "</textarea></label>";
+    } else if (block.type === "list") {
+      body = '<label>Пункты (каждый с новой строки)<textarea data-block-field="items" rows="5">' + escapeText((block.items || []).join("\n")) + "</textarea></label>"
+        + '<label><input type="checkbox" data-block-field="ordered"' + (block.ordered ? " checked" : "") + "> Нумерованный список</label>";
+    } else if (block.type === "link") {
+      body = '<label>Подпись<input data-block-field="label" value="' + escapeAttr(block.label || "") + '"></label>'
+        + '<label>HTTPS-ссылка<input data-block-field="href" value="' + escapeAttr(block.href || "") + '"></label>';
+    } else if (block.type === "image") {
+      body = '<label>Ключ медиа<input data-block-field="key" value="' + escapeAttr(block.key || "") + '"></label>'
+        + '<label>Или HTTPS URL<input data-block-field="src" value="' + escapeAttr(block.src || "") + '"></label>'
+        + '<label>Подпись<input data-block-field="alt" value="' + escapeAttr(block.alt || "") + '"></label>';
+    } else if (block.type === "divider") {
+      body = '<p class="notice">Горизонтальный разделитель без текста.</p>';
+    } else {
+      body = '<label>Текст<textarea data-block-field="text" rows="4">' + escapeText(block.text || "") + "</textarea></label>";
+    }
+    return '<article class="block-row" data-block-index="' + index + '" data-block-type="' + escapeAttr(block.type) + '">'
+      + '<div class="block-row__head"><strong>' + escapeText(label) + "</strong>"
+      + '<div class="admin-actions">'
+      + '<button type="button" data-move-up="' + index + '"' + (index === 0 ? " disabled" : "") + ">↑</button>"
+      + '<button type="button" data-move-down="' + index + '"' + (index === draft.blocks.length - 1 ? " disabled" : "") + ">↓</button>"
+      + '<button type="button" data-remove="' + index + '">Убрать</button>'
+      + "</div></div>" + body + "</article>";
+  }
+
+  function syncDraftFromForm() {
+    var form = document.querySelector("#publication");
+    if (form) Object.assign(draft, read(form));
+    syncBlocksFromDom();
+  }
+
+  function syncBlocksFromDom() {
+    var rows = panel.querySelectorAll("[data-block-index]");
+    if (!rows.length && draft.blocks.length) return;
+    if (!rows.length) {
+      draft.blocks = [];
+      return;
+    }
+    var next = [];
+    rows.forEach(function (row) {
+      var type = row.getAttribute("data-block-type") || "paragraph";
+      var block = { type: type };
+      if (type === "heading") {
+        block.text = (row.querySelector('[data-block-field="text"]') || {}).value || "";
+        block.level = Number((row.querySelector('[data-block-field="level"]') || {}).value || 2) === 3 ? 3 : 2;
+      } else if (type === "paragraph" || type === "quote") {
+        block.text = (row.querySelector('[data-block-field="text"]') || {}).value || "";
+      } else if (type === "list") {
+        block.items = String((row.querySelector('[data-block-field="items"]') || {}).value || "").split("\n").map(function (line) {
+          return line.trim();
+        }).filter(Boolean);
+        block.ordered = Boolean((row.querySelector('[data-block-field="ordered"]') || {}).checked);
+      } else if (type === "link") {
+        block.label = (row.querySelector('[data-block-field="label"]') || {}).value || "";
+        block.href = (row.querySelector('[data-block-field="href"]') || {}).value || "";
+      } else if (type === "image") {
+        block.key = (row.querySelector('[data-block-field="key"]') || {}).value || "";
+        block.src = (row.querySelector('[data-block-field="src"]') || {}).value || "";
+        block.alt = (row.querySelector('[data-block-field="alt"]') || {}).value || "";
+      } else if (type === "divider") {
+        block = { type: "divider" };
+      } else {
+        block.text = (row.querySelector('[data-block-field="text"]') || {}).value || "";
+      }
+      next.push(block);
+    });
+    draft.blocks = next;
+  }
+
+  function filteredPublications() {
+    var query = String(listQuery || "").trim().toLowerCase();
+    return (state.publications || []).filter(function (item) {
+      if (listStatus !== "all" && item.status !== listStatus) return false;
+      if (!query) return true;
+      var hay = [item.title, item.slug, item.summary, item.category, categoryTitle(item.category)].join(" ").toLowerCase();
+      return hay.indexOf(query) >= 0;
+    });
+  }
+
+  function renderPublications() {
+    var blocksHtml = draft.blocks.length
+      ? '<div class="block-editor" data-blocks>' + draft.blocks.map(renderBlockEditor).join("") + "</div>"
+      : '<p class="notice">Блоков пока нет. Добавьте абзац, подзаголовок или другой элемент ниже.</p>';
     var coverNote = draft.coverNote ? '<p class="notice">Обложка найдена у источника: ' + escapeText(draft.coverNote) + ". Файл не копируется. Загрузите изображение во вкладке «Медиа» и вставьте ключ.</p>" : "";
+    var listItems = filteredPublications();
+    var listHtml = listItems.map(function (item) {
+      var unpublish = item.status === "published" ? '<button type="button" data-unpublish="' + escapeAttr(item.id) + '">Снять с публикации</button>' : "";
+      return '<article class="admin-card" data-pub-card="' + escapeAttr(item.id) + '">'
+        + "<h3>" + escapeText(item.title) + "</h3>"
+        + '<p class="status">' + escapeText(item.status === "published" ? "опубликовано" : "черновик")
+        + " · " + escapeText(categoryTitle(item.category))
+        + (item.date ? " · " + escapeText(item.date) : "")
+        + (item.slug ? " · /" + escapeText(item.slug) + "/" : "")
+        + "</p>"
+        + '<div class="admin-actions"><button type="button" data-edit="' + escapeAttr(item.id) + '">Править</button>' + unpublish
+        + '<button type="button" data-delete="' + escapeAttr(item.id) + '">Удалить</button></div></article>';
+    }).join("") || '<p class="notice">Нет публикаций по текущему фильтру.</p>';
+
     panel.innerHTML = '<form class="editor" id="publication"><h2>' + (draft.id ? "Редактирование" : "Новая публикация") + "</h2>"
-      + field("Заголовок", draft.title, "title") + field("Описание", draft.summary, "summary", true) + field("Адрес", draft.slug, "slug") + field("Категория", draft.category, "category") + field("Дата", draft.date, "date") + field("Автор", draft.author, "author") + field("Источник", draft.sourceName, "sourceName") + field("Ссылка на оригинал", draft.sourceUrl, "sourceUrl") + field("Ключ обложки", draft.coverKey, "coverKey")
+      + field("Заголовок", draft.title, "title") + field("Описание", draft.summary, "summary", true) + field("Адрес", draft.slug, "slug")
+      + categorySelect(draft.category) + field("Дата", draft.date, "date") + field("Автор", draft.author, "author")
+      + field("Источник", draft.sourceName, "sourceName") + field("Ссылка на оригинал", draft.sourceUrl, "sourceUrl") + field("Ключ обложки", draft.coverKey, "coverKey")
       + coverNote
+      + '<h3 class="block-editor__title">Содержание</h3>'
       + '<div class="block-tools"><button type="button" data-block="heading">Подзаголовок</button><button type="button" data-block="paragraph">Абзац</button><button type="button" data-block="list">Список</button><button type="button" data-block="quote">Цитата</button><button type="button" data-block="link">Ссылка</button><button type="button" data-block="image">Изображение</button><button type="button" data-block="divider">Разделитель</button></div>'
-      + blocks
+      + blocksHtml
       + '<div class="admin-actions"><button type="button" id="preview">Предпросмотр</button><button type="submit" data-status="draft">Черновик</button><button type="submit" data-status="published">Опубликовать</button></div></form>'
-      + '<h2>Импорт по ссылке</h2><p class="notice">VC.ru / Open Graph — реальный импорт. Telegram — частичный (URL + опционально Bot API). VK — реальный при VK_ACCESS_TOKEN, иначе разбор URL и ручной ввод. Внешние просмотры площадок не смешиваются с аналитикой сайта.</p><form class="editor" id="importer">' + field("URL (VC.ru, Telegram, VK или другая HTTPS-страница)", "", "url") + '<div class="admin-actions"><button type="submit">Получить метаданные</button></div></form>'
-      + state.publications.map(function (item) {
-        var unpublish = item.status === "published" ? '<button type="button" data-unpublish="' + escapeAttr(item.id) + '">Снять с публикации</button>' : "";
-        return '<article class="admin-card"><h3>' + escapeText(item.title) + '</h3><p class="status">' + escapeText(item.status) + '</p><div class="admin-actions"><button type="button" data-edit="' + escapeAttr(item.id) + '">Править</button>' + unpublish + '<button type="button" data-delete="' + escapeAttr(item.id) + '">Удалить</button></div></article>';
-      }).join("");
+      + '<h2>Импорт по ссылке</h2><p class="notice">VC.ru / Open Graph — реальный импорт. Telegram — частичный. VK — при токене или вручную.</p><form class="editor" id="importer">' + field("URL (VC.ru, Telegram, VK или другая HTTPS-страница)", "", "url") + '<div class="admin-actions"><button type="submit">Получить метаданные</button></div></form>'
+      + '<h2>Все публикации</h2>'
+      + '<div class="list-toolbar">'
+      + '<label class="list-search">Поиск<input type="search" id="pub-search" value="' + escapeAttr(listQuery) + '" placeholder="Заголовок, адрес, категория"></label>'
+      + '<div class="admin-nav" role="group" aria-label="Статус">'
+      + '<button type="button" data-list-status="all" aria-pressed="' + (listStatus === "all" ? "true" : "false") + '">Все</button>'
+      + '<button type="button" data-list-status="draft" aria-pressed="' + (listStatus === "draft" ? "true" : "false") + '">Черновики</button>'
+      + '<button type="button" data-list-status="published" aria-pressed="' + (listStatus === "published" ? "true" : "false") + '">Опубликованные</button>'
+      + "</div></div>"
+      + listHtml;
+
     document.querySelector("#publication").addEventListener("submit", function (event) {
       event.preventDefault();
       var status = event.submitter ? event.submitter.getAttribute("data-status") : "draft";
@@ -234,6 +375,8 @@
     document.querySelector("#preview").addEventListener("click", function () {
       var body = currentPublication("draft");
       api("/api/publications/preview/preview", { method: "POST", json: body }).then(function (html) {
+        var existing = panel.querySelector("iframe[title='Предпросмотр']");
+        if (existing) existing.remove();
         var frame = document.createElement("iframe");
         frame.title = "Предпросмотр";
         frame.sandbox = "allow-same-origin";
@@ -249,12 +392,58 @@
     });
     panel.querySelectorAll("[data-remove]").forEach(function (button) {
       button.addEventListener("click", function () {
+        syncDraftFromForm();
         draft.blocks.splice(Number(button.getAttribute("data-remove")), 1);
+        render();
+      });
+    });
+    panel.querySelectorAll("[data-move-up]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        syncDraftFromForm();
+        var index = Number(button.getAttribute("data-move-up"));
+        if (index < 1) return;
+        var swap = draft.blocks[index - 1];
+        draft.blocks[index - 1] = draft.blocks[index];
+        draft.blocks[index] = swap;
+        render();
+      });
+    });
+    panel.querySelectorAll("[data-move-down]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        syncDraftFromForm();
+        var index = Number(button.getAttribute("data-move-down"));
+        if (index >= draft.blocks.length - 1) return;
+        var swap = draft.blocks[index + 1];
+        draft.blocks[index + 1] = draft.blocks[index];
+        draft.blocks[index] = swap;
+        render();
+      });
+    });
+    var search = document.querySelector("#pub-search");
+    if (search) {
+      search.addEventListener("input", function () {
+        listQuery = search.value;
+        // Soft refresh list without losing editor: re-render fully is simpler and preserves draft via sync.
+        syncDraftFromForm();
+        render();
+        var again = document.querySelector("#pub-search");
+        if (again) {
+          again.focus();
+          var end = again.value.length;
+          again.setSelectionRange(end, end);
+        }
+      });
+    }
+    panel.querySelectorAll("[data-list-status]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        syncDraftFromForm();
+        listStatus = button.getAttribute("data-list-status") || "all";
         render();
       });
     });
     document.querySelector("#importer").addEventListener("submit", function (event) {
       event.preventDefault();
+      syncDraftFromForm();
       api("/api/import", { method: "POST", json: read(event.currentTarget) }).then(function (result) {
         if (result.error) throw new Error(result.error);
         draft.title = result.title || draft.title;
@@ -281,8 +470,10 @@
     panel.querySelectorAll("[data-edit]").forEach(function (button) {
       button.addEventListener("click", function () {
         var item = state.publications.find(function (entry) { return entry.id === button.getAttribute("data-edit"); });
-        draft = Object.assign(emptyPublication(), item, { blocks: item.blocks || [] });
+        draft = Object.assign(emptyPublication(), item, { blocks: (item.blocks || []).slice() });
         render();
+        var form = document.querySelector("#publication");
+        if (form) form.scrollIntoView({ behavior: "smooth", block: "start" });
       });
     });
     panel.querySelectorAll("[data-delete]").forEach(function (button) {
@@ -326,20 +517,26 @@
   }
 
   function addBlock(type) {
-    var form = document.querySelector("#publication");
-    if (form) Object.assign(draft, read(form));
-    var text = window.prompt("Текст") || "";
+    syncDraftFromForm();
     if (type === "divider") draft.blocks.push({ type: "divider" });
-    else if (type === "list") draft.blocks.push({ type: "list", ordered: false, items: text.split("\n").filter(Boolean) });
-    else if (type === "link") draft.blocks.push({ type: "link", href: window.prompt("HTTPS-ссылка") || "", label: text });
-    else if (type === "image") draft.blocks.push({ type: "image", key: text, alt: window.prompt("Подпись") || "" });
-    else if (type === "heading") draft.blocks.push({ type: "heading", level: 2, text: text });
-    else draft.blocks.push({ type: type, text: text });
+    else if (type === "list") draft.blocks.push({ type: "list", ordered: false, items: [] });
+    else if (type === "link") draft.blocks.push({ type: "link", href: "", label: "" });
+    else if (type === "image") draft.blocks.push({ type: "image", key: "", src: "", alt: "" });
+    else if (type === "heading") draft.blocks.push({ type: "heading", level: 2, text: "" });
+    else if (type === "quote") draft.blocks.push({ type: "quote", text: "" });
+    else draft.blocks.push({ type: "paragraph", text: "" });
     render();
+    var rows = panel.querySelectorAll("[data-block-index]");
+    var last = rows[rows.length - 1];
+    if (last) {
+      var focusable = last.querySelector("textarea, input, select");
+      if (focusable) focusable.focus();
+    }
   }
 
   function currentPublication(status) {
-    return Object.assign({}, draft, read(document.querySelector("#publication")), { status: status, blocks: draft.blocks });
+    syncDraftFromForm();
+    return Object.assign({}, draft, read(document.querySelector("#publication")), { status: status, blocks: draft.blocks.slice() });
   }
 
   function savePublication(status) {
@@ -348,10 +545,7 @@
       showError(new Error("Нужны заголовок и описание."));
       return;
     }
-    if (!String(body.slug || "").trim()) {
-      // Backend transliterates, but keep the field visible for the operator.
-      body.slug = "";
-    }
+    if (!String(body.slug || "").trim()) body.slug = "";
     if (body.sourceUrl) body.sourceUrl = String(body.sourceUrl).trim();
     if (body.coverKey) body.coverKey = String(body.coverKey).trim();
     var path = draft.id ? "/api/publications/" + draft.id : "/api/publications";

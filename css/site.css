@@ -577,11 +577,44 @@ button {
   align-items: center;
 }
 
+.pub-toolbar {
+  display: grid;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.pub-search {
+  display: grid;
+  gap: 0.4rem;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.pub-search input {
+  width: 100%;
+  max-width: 28rem;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  padding: 0.75rem 0.85rem;
+  font-family: var(--font);
+  font-size: 1rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
 .filters {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-  margin-bottom: 1.5rem;
+  margin-bottom: 0;
+}
+
+.entries--compact {
+  margin-top: 0.5rem;
 }
 
 .filters button {

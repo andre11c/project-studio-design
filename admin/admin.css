@@ -113,6 +113,73 @@
   letter-spacing: -0.03em;
 }
 
+.block-editor__title {
+  margin: 1.25rem 0 0.35rem;
+  font-size: 1.05rem;
+  letter-spacing: -0.02em;
+}
+
+.block-editor {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.block-row {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.85rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.block-row__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.block-row__head strong {
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.list-toolbar {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0 0 1rem;
+}
+
+.list-search {
+  display: grid;
+  gap: 0.35rem;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.list-search input {
+  width: 100%;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  padding: 0.7rem 0.8rem;
+  font-family: var(--font);
+  font-size: 1rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+@media (min-width: 720px) {
+  .list-toolbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+  }
+}
+
 #login-error[hidden],
 #workspace[hidden],
 #login-panel[hidden],

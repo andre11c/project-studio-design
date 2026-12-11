@@ -142,7 +142,13 @@ check("publication source kept", listed.sourceUrl === sourceUrl);
 const listHtml = publicationsMain(state);
 check("list contains title", listHtml.includes(title));
 check("list contains detail link", listHtml.includes(`/publications/${slug}/`));
+check("list has search control", listHtml.includes("data-pub-search"));
 check("list omits draft-only empty copy", !listHtml.includes("Опубликованных материалов пока нет."));
+
+const { homeMain } = await import("../functions/lib/html.js");
+const homeHtml = homeMain(state);
+check("home shows latest publication", homeHtml.includes(title) && homeHtml.includes(`/publications/${slug}/`));
+check("home keeps publications section link", homeHtml.includes("/publications/"));
 
 const articleHtml = articleMain(state, listed);
 check("article title rendered", articleHtml.includes(`<h1>${title}</h1>`) || articleHtml.includes(title));
