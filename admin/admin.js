@@ -56,6 +56,112 @@
       : '<input data-key="' + key + '" value="' + escapeAttr(value || "") + '">') + "</label>";
   }
 
+  function switchTab(next) {
+    tab = next;
+    document.querySelectorAll("[data-tab]").forEach(function (item) {
+      item.setAttribute("aria-pressed", item.getAttribute("data-tab") === next ? "true" : "false");
+    });
+    render();
+  }
+
+  function publicationLabel(publicationId) {
+    var found = (state.publications || []).find(function (item) { return item.id === publicationId; });
+    if (!found) return { title: publicationId || "Неизвестная публикация", slug: "", href: "" };
+    return {
+      title: found.title || publicationId,
+      slug: found.slug || "",
+      href: found.slug ? "/publications/" + found.slug + "/" : ""
+    };
+  }
+
+  function coverControls(coverKey) {
+    var key = coverKey || "";
+    var preview = key
+      ? '<figure class="media-preview"><img src="/media/' + escapeAttr(key) + '" alt=""><figcaption>Текущая обложка</figcaption></figure>'
+      : '<p class="notice">Обложка не задана. Загрузите файл ниже или вставьте ключ из раздела «Медиа».</p>';
+    return '<div class="cover-controls" data-cover-controls>'
+      + field("Ключ обложки", key, "coverKey")
+      + preview
+      + '<label>Загрузить обложку<input type="file" accept="image/png,image/jpeg,image/webp" data-cover-upload></label>'
+      + (key ? '<div class="admin-actions"><button type="button" data-clear-cover>Убрать обложку</button></div>' : "")
+      + "</div>";
+  }
+
+  function bindCoverControls(root) {
+    var box = root.querySelector("[data-cover-controls]");
+    if (!box) return;
+    var upload = box.querySelector("[data-cover-upload]");
+    if (upload) {
+      upload.addEventListener("change", function () {
+        if (!upload.files || !upload.files[0]) return;
+        syncDraftFromForm();
+        var data = new FormData();
+        data.append("file", upload.files[0]);
+        api("/api/media", { method: "POST", body: data, headers: {} }).then(function (result) {
+          draft.coverKey = result.id;
+          renderPublications();
+          showSuccess("Обложка загружена и подставлена в черновик.");
+        }).catch(showError);
+      });
+    }
+    var clear = box.querySelector("[data-clear-cover]");
+    if (clear) {
+      clear.addEventListener("click", function () {
+        syncDraftFromForm();
+        draft.coverKey = "";
+        renderPublications();
+        showSuccess("Обложка убрана из черновика.");
+      });
+    }
+  }
+
+  function mediaResultCard(id) {
+    return '<article class="admin-card media-result" data-media-id="' + escapeAttr(id) + '">'
+      + '<figure class="media-preview"><img src="/media/' + escapeAttr(id) + '" alt=""></figure>'
+      + '<p class="status">Ключ: <code>' + escapeText(id) + "</code></p>"
+      + '<div class="admin-actions">'
+      + '<button type="button" data-media-cover>В обложку черновика</button>'
+      + '<button type="button" data-media-block>Блок изображения</button>'
+      + '<button type="button" data-media-copy>Скопировать ключ</button>'
+      + "</div></article>";
+  }
+
+  function bindMediaResult(root) {
+    var card = root.querySelector(".media-result");
+    if (!card) return;
+    var id = card.getAttribute("data-media-id");
+    var coverBtn = card.querySelector("[data-media-cover]");
+    if (coverBtn) {
+      coverBtn.addEventListener("click", function () {
+        draft.coverKey = id;
+        switchTab("publications");
+        showSuccess("Ключ обложки подставлен. Сохраните публикацию.");
+      });
+    }
+    var blockBtn = card.querySelector("[data-media-block]");
+    if (blockBtn) {
+      blockBtn.addEventListener("click", function () {
+        draft.blocks = (draft.blocks || []).concat([{ type: "image", key: id, src: "", alt: "" }]);
+        switchTab("publications");
+        showSuccess("Блок изображения добавлен в черновик. Сохраните публикацию.");
+      });
+    }
+    var copyBtn = card.querySelector("[data-media-copy]");
+    if (copyBtn) {
+      copyBtn.addEventListener("click", function () {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(id).then(function () {
+            showSuccess("Ключ скопирован.");
+          }).catch(function () {
+            showSuccess(id);
+          });
+        } else {
+          showSuccess(id);
+        }
+      });
+    }
+  }
+
   function escapeText(value) {
     return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   }
@@ -259,7 +365,10 @@
     } else if (block.type === "image") {
       body = '<label>Ключ медиа<input data-block-field="key" value="' + escapeAttr(block.key || "") + '"></label>'
         + '<label>Или HTTPS URL<input data-block-field="src" value="' + escapeAttr(block.src || "") + '"></label>'
-        + '<label>Подпись<input data-block-field="alt" value="' + escapeAttr(block.alt || "") + '"></label>';
+        + '<label>Подпись<input data-block-field="alt" value="' + escapeAttr(block.alt || "") + '"></label>'
+        + (block.key
+          ? '<figure class="media-preview"><img src="/media/' + escapeAttr(block.key) + '" alt=""></figure>'
+          : (block.src ? '<figure class="media-preview"><img src="' + escapeAttr(block.src) + '" alt=""></figure>' : ""));
     } else if (block.type === "divider") {
       body = '<p class="notice">Горизонтальный разделитель без текста.</p>';
     } else {
@@ -332,7 +441,7 @@
     var blocksHtml = draft.blocks.length
       ? '<div class="block-editor" data-blocks>' + draft.blocks.map(renderBlockEditor).join("") + "</div>"
       : '<p class="notice">Блоков пока нет. Добавьте абзац, подзаголовок или другой элемент ниже.</p>';
-    var coverNote = draft.coverNote ? '<p class="notice">Обложка найдена у источника: ' + escapeText(draft.coverNote) + ". Файл не копируется. Загрузите изображение во вкладке «Медиа» и вставьте ключ.</p>" : "";
+    var coverNote = draft.coverNote ? '<p class="notice">Обложка найдена у источника: ' + escapeText(draft.coverNote) + ". Файл не копируется автоматически — загрузите его в поле обложки выше или во вкладке «Медиа».</p>" : "";
     var listItems = filteredPublications();
     var listHtml = listItems.map(function (item) {
       var unpublish = item.status === "published" ? '<button type="button" data-unpublish="' + escapeAttr(item.id) + '">Снять с публикации</button>' : "";
@@ -350,7 +459,8 @@
     panel.innerHTML = '<form class="editor" id="publication"><h2>' + (draft.id ? "Редактирование" : "Новая публикация") + "</h2>"
       + field("Заголовок", draft.title, "title") + field("Описание", draft.summary, "summary", true) + field("Адрес", draft.slug, "slug")
       + categorySelect(draft.category) + field("Дата", draft.date, "date") + field("Автор", draft.author, "author")
-      + field("Источник", draft.sourceName, "sourceName") + field("Ссылка на оригинал", draft.sourceUrl, "sourceUrl") + field("Ключ обложки", draft.coverKey, "coverKey")
+      + field("Источник", draft.sourceName, "sourceName") + field("Ссылка на оригинал", draft.sourceUrl, "sourceUrl")
+      + coverControls(draft.coverKey)
       + coverNote
       + '<h3 class="block-editor__title">Содержание</h3>'
       + '<div class="block-tools"><button type="button" data-block="heading">Подзаголовок</button><button type="button" data-block="paragraph">Абзац</button><button type="button" data-block="list">Список</button><button type="button" data-block="quote">Цитата</button><button type="button" data-block="link">Ссылка</button><button type="button" data-block="image">Изображение</button><button type="button" data-block="divider">Разделитель</button></div>'
@@ -372,6 +482,7 @@
       var status = event.submitter ? event.submitter.getAttribute("data-status") : "draft";
       savePublication(status);
     });
+    bindCoverControls(panel);
     document.querySelector("#preview").addEventListener("click", function () {
       var body = currentPublication("draft");
       api("/api/publications/preview/preview", { method: "POST", json: body }).then(function (html) {
@@ -575,9 +686,13 @@
     panel.innerHTML = '<p class="notice">Комментарии сайта проходят модерацию перед публикацией. Регистрация пользователей не требуется.</p>';
     api("/api/comments?status=pending").then(function (result) {
       var rows = (result.comments || []).map(function (item) {
+        var pub = publicationLabel(item.publication_id);
+        var pubMeta = pub.href
+          ? '<a class="text-link" href="' + escapeAttr(pub.href) + '" target="_blank" rel="noopener noreferrer">' + escapeText(pub.title) + '</a>'
+          : escapeText(pub.title);
         return '<article class="admin-card" data-id="' + escapeAttr(item.id) + '">'
           + "<h3>" + escapeText(item.author_name) + "</h3>"
-          + '<p class="status">' + escapeText(item.publication_id) + " · " + escapeText(item.created_at) + "</p>"
+          + '<p class="status">' + pubMeta + " · " + escapeText(item.created_at) + "</p>"
           + "<p>" + escapeText(item.body) + "</p>"
           + '<div class="admin-actions">'
           + '<button type="button" data-approve="' + escapeAttr(item.id) + '">Одобрить</button>'
@@ -623,12 +738,17 @@
   }
 
   function renderMedia() {
-    panel.innerHTML = '<form class="editor" id="upload"><label>Обложка<input type="file" accept="image/png,image/jpeg,image/webp" name="file"></label><div class="admin-actions"><button type="submit">Загрузить</button></div></form><p class="notice">После загрузки скопируйте ключ в поле обложки публикации.</p><p id="uploaded"></p>';
+    panel.innerHTML = '<form class="editor" id="upload"><label>Файл изображения<input type="file" accept="image/png,image/jpeg,image/webp" name="file" required></label><div class="admin-actions"><button type="submit">Загрузить</button></div></form>'
+      + '<p class="notice">После загрузки можно сразу вставить ключ в обложку текущего черновика или добавить блок изображения.</p>'
+      + '<div id="uploaded"></div>';
     document.querySelector("#upload").addEventListener("submit", function (event) {
       event.preventDefault();
       var data = new FormData(event.currentTarget);
       api("/api/media", { method: "POST", body: data, headers: {} }).then(function (result) {
-        document.querySelector("#uploaded").textContent = result.id;
+        var box = document.querySelector("#uploaded");
+        box.innerHTML = mediaResultCard(result.id);
+        bindMediaResult(box);
+        showSuccess("Файл загружен.");
       }).catch(showError);
     });
   }

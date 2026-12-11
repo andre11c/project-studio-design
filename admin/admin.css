@@ -146,6 +146,32 @@
   text-transform: uppercase;
 }
 
+.cover-controls,
+.media-result {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.media-preview {
+  margin: 0;
+  max-width: 18rem;
+}
+
+.media-preview img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.media-preview figcaption,
+.media-result .status code {
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+}
+
 .list-toolbar {
   display: grid;
   gap: 0.75rem;
