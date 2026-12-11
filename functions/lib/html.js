@@ -146,7 +146,7 @@ export function publicationsMain(state) {
 
 export function articleMain(state, item) {
   const category = state.categories.find((entry) => entry.id === item.category);
-  const cover = item.coverKey ? `<figure class="cover"><img src="/media/${escapeHtml(item.coverKey)}" alt=""></figure>` : "";
+  const cover = item.coverKey ? `<figure class="cover"><img src="/media/${escapeHtml(item.coverKey)}" alt="${escapeHtml(item.title)}"></figure>` : "";
   const source = item.sourceUrl ? `<p>${external(item.sourceUrl, item.sourceName || "Оригинал")}</p>` : "";
   const related = relatedPublications(state, item);
   const relatedBlock = related.length

@@ -490,6 +490,9 @@
 
     panel.innerHTML = '<form class="editor" id="publication"><h2>' + (draft.id ? "Редактирование" : "Новая публикация") + "</h2>"
       + field("Заголовок", draft.title, "title") + field("Описание", draft.summary, "summary", true) + field("Адрес", draft.slug, "slug")
+      + '<p class="notice" data-slug-hint>' + (draft.slug
+        ? ("Публичный путь: /publications/" + escapeText(draft.slug) + "/")
+        : "Если адрес пуст, он будет собран из заголовка при сохранении.") + "</p>"
       + categorySelect(draft.category) + field("Дата", draft.date, "date") + field("Автор", draft.author, "author")
       + field("Источник", draft.sourceName, "sourceName") + field("Ссылка на оригинал", draft.sourceUrl, "sourceUrl")
       + coverControls(draft.coverKey)
@@ -514,6 +517,16 @@
       var status = event.submitter ? event.submitter.getAttribute("data-status") : "draft";
       savePublication(status);
     });
+    var slugInput = document.querySelector('#publication [data-key="slug"]');
+    var slugHint = document.querySelector("[data-slug-hint]");
+    if (slugInput && slugHint) {
+      slugInput.addEventListener("input", function () {
+        var value = String(slugInput.value || "").trim().toLowerCase();
+        slugHint.textContent = value
+          ? ("Публичный путь: /publications/" + value + "/")
+          : "Если адрес пуст, он будет собран из заголовка при сохранении.";
+      });
+    }
     bindCoverControls(panel);
     document.querySelector("#preview").addEventListener("click", function () {
       var body = currentPublication("draft");
@@ -691,6 +704,16 @@
     if (!String(body.slug || "").trim()) body.slug = "";
     if (body.sourceUrl) body.sourceUrl = String(body.sourceUrl).trim();
     if (body.coverKey) body.coverKey = String(body.coverKey).trim();
+    var slug = String(body.slug || "").trim().toLowerCase();
+    if (slug) {
+      var clash = (state.publications || []).find(function (item) {
+        return item.slug === slug && item.id !== draft.id;
+      });
+      if (clash) {
+        showError(new Error("Адрес «" + slug + "» уже занят публикацией «" + clash.title + "»."));
+        return;
+      }
+    }
     var path = draft.id ? "/api/publications/" + draft.id : "/api/publications";
     api(path, { method: draft.id ? "PUT" : "POST", json: body }).then(function () {
       draft = emptyPublication();
