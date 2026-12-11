@@ -163,6 +163,7 @@ export function publicationFrom(input, id) {
       author: String(input.author || "").trim().slice(0, 200),
       sourceName: String(input.sourceName || "").trim().slice(0, 200),
       sourceUrl: source ? source.toString() : "",
+      externalId: String(input.externalId || "").trim().slice(0, 120),
       coverKey: /^[0-9a-f-]{36}$/i.test(input.coverKey || "") ? input.coverKey : "",
       blocks: sanitizeBlocks(input.blocks)
     }

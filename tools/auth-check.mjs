@@ -252,6 +252,10 @@ check("api path strip slash", normalizeApiPath("/api/login/") === "/api/login");
 check("public login slash", isPublicAuthApi("/api/login/", "POST"));
 check("public login exact", isPublicAuthApi("/api/login", "POST"));
 check("get login not public", !isPublicAuthApi("/api/login", "GET"));
+check("public views post", isPublicAuthApi("/api/views", "POST"));
+check("public comments get", isPublicAuthApi("/api/comments", "GET"));
+check("public comments post", isPublicAuthApi("/api/comments", "POST"));
+check("stats not public", !isPublicAuthApi("/api/stats", "GET"));
 
 const anonSession = await through("/api/session", { method: "GET" }, envWithDb());
 check("1 anonymous session 401", anonSession.status === 401);

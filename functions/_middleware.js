@@ -60,6 +60,10 @@ export async function onRequest(context) {
         return denial(auth.status || 401);
       }
       context.data.admin = auth.email;
+    } else if (publicAuth) {
+      // Optional session: admin cookies unlock moderation/stats on shared public routes.
+      const auth = await authorize(request, env);
+      if (auth.ok) context.data.admin = auth.email;
     }
 
     return context.next();

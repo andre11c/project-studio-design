@@ -14,7 +14,7 @@ registerHooks({
 });
 
 const { baseline, publicationFrom, slugFromTitle } = await import("../functions/lib/content.js");
-const { importFromUrl, listSources } = await import("../functions/lib/sources.js");
+const { importFromUrl, listSources, parseTelegramUrl, parseVkUrl, detectSource } = await import("../functions/lib/sources.js");
 
 const failures = [];
 function check(name, value) {
@@ -75,11 +75,24 @@ check("publication rejects bad category", publicationFrom({
 }, "pub-2").error);
 
 const sources = listSources();
-check("sources catalog", sources.some((item) => item.id === "vc.ru" && item.status === "live") && sources.some((item) => item.id === "telegram" && item.status === "manual"));
+check("sources catalog", sources.some((item) => item.id === "vc.ru" && item.status === "live" && item.readiness === "live") && sources.some((item) => item.id === "telegram" && item.readiness === "partial"));
+check("telegram parse", !parseTelegramUrl(new URL("https://t.me/examplechannel/1")).error);
+check("vk parse", !parseVkUrl(new URL("https://vk.com/wall-1_1")).error);
+check("detect source open-graph", detectSource(new URL("https://example.com/a")) === "open-graph");
 const telegramImport = await importFromUrl("https://t.me/examplechannel/1");
-check("telegram needs manual", telegramImport.needs_manual === true && !telegramImport.error && telegramImport.source === "telegram");
+check("telegram needs manual", telegramImport.needs_manual === true && !telegramImport.error && telegramImport.source === "telegram" && telegramImport.externalId === "tg:@examplechannel:1");
 const vkImport = await importFromUrl("https://vk.com/wall-1_1");
-check("vk needs manual", vkImport.needs_manual === true && !vkImport.error && vkImport.source === "vk");
+check("vk needs manual", vkImport.needs_manual === true && !vkImport.error && vkImport.source === "vk" && vkImport.externalId === "vk:-1_1");
+const pubWithExternal = publicationFrom({
+  title: "Источник",
+  summary: "Описание публикации из источника.",
+  slug: "istochnik-test",
+  sourceUrl: "https://t.me/examplechannel/1",
+  externalId: "tg:@examplechannel:1",
+  status: "draft",
+  blocks: []
+}, "pub-ext");
+check("publication keeps externalId", !pubWithExternal.error && pubWithExternal.body.externalId === "tg:@examplechannel:1");
 
 const request = new Request("https://example.test/api/pages/home", { method: "POST", headers: { Origin: "https://evil.test", "X-PSD-Request": "1" } });
 check("csrf rejected", sameOriginMutation(request) === false);

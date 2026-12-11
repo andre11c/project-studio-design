@@ -11,7 +11,7 @@
   var draft = emptyPublication();
 
   function emptyPublication() {
-    return { title: "", summary: "", slug: "", category: "articles", date: "", author: "", sourceName: "", sourceUrl: "", coverKey: "", status: "draft", blocks: [] };
+    return { title: "", summary: "", slug: "", category: "articles", date: "", author: "", sourceName: "", sourceUrl: "", externalId: "", coverKey: "", status: "draft", blocks: [] };
   }
 
   function api(path, options) {
@@ -112,6 +112,8 @@
     if (tab === "platforms") return renderPlatforms();
     if (tab === "publications") return renderPublications();
     if (tab === "categories") return renderCategories();
+    if (tab === "stats") return renderStats();
+    if (tab === "comments") return renderComments();
     if (tab === "media") return renderMedia();
   }
 
@@ -190,14 +192,22 @@
   }
 
   function renderPlatforms() {
-    panel.innerHTML = state.platforms.map(function (item) {
-      return '<form class="editor" data-id="' + escapeAttr(item.id) + '"><h2>' + escapeText(item.name) + "</h2>" + field("Название", item.name, "name") + field("Ссылка", item.href, "href") + '<div class="admin-actions"><button type="submit">Сохранить</button></div></form>';
-    }).join("") + '<form class="editor" id="new-platform"><h2>Новая площадка</h2>' + field("Название", "", "name") + field("Ссылка", "", "href") + '<div class="admin-actions"><button type="submit">Добавить</button></div></form>';
+    panel.innerHTML = '<h2>Источники импорта</h2><div id="sources-list" class="stack"><p class="notice">Загрузка…</p></div>'
+      + state.platforms.map(function (item) {
+        return '<form class="editor" data-id="' + escapeAttr(item.id) + '"><h2>' + escapeText(item.name) + "</h2>" + field("Название", item.name, "name") + field("Ссылка", item.href, "href") + '<div class="admin-actions"><button type="submit">Сохранить</button></div></form>';
+      }).join("") + '<form class="editor" id="new-platform"><h2>Новая площадка</h2>' + field("Название", "", "name") + field("Ссылка", "", "href") + '<div class="admin-actions"><button type="submit">Добавить</button></div></form>';
     bindSave("/api/platforms/");
     document.querySelector("#new-platform").addEventListener("submit", function (event) {
       event.preventDefault();
       api("/api/platforms", { method: "POST", json: read(event.currentTarget) }).then(reload).catch(showError);
     });
+    api("/api/sources").then(function (result) {
+      var box = document.querySelector("#sources-list");
+      if (!box) return;
+      box.innerHTML = (result.sources || []).map(function (item) {
+        return '<article class="admin-card"><h3>' + escapeText(item.label) + '</h3><p class="status">' + escapeText(item.readinessLabel || item.readiness) + "</p><p class="notice">Режим: " + escapeText(item.mode || "") + (item.secret ? ". Секрет: " + escapeText(item.secret) : "") + "</p></article>";
+      }).join("") || '<p class="notice">Каталог источников пуст.</p>';
+    }).catch(showError);
   }
 
   function renderPublications() {
@@ -211,7 +221,7 @@
       + '<div class="block-tools"><button type="button" data-block="heading">Подзаголовок</button><button type="button" data-block="paragraph">Абзац</button><button type="button" data-block="list">Список</button><button type="button" data-block="quote">Цитата</button><button type="button" data-block="link">Ссылка</button><button type="button" data-block="image">Изображение</button><button type="button" data-block="divider">Разделитель</button></div>'
       + blocks
       + '<div class="admin-actions"><button type="button" id="preview">Предпросмотр</button><button type="submit" data-status="draft">Черновик</button><button type="submit" data-status="published">Опубликовать</button></div></form>'
-      + '<h2>Импорт по ссылке</h2><p class="notice">VC.ru и обычные HTTPS-страницы — автоматически. Telegram и VK пока требуют ручного заполнения без токенов API.</p><form class="editor" id="importer">' + field("URL (VC.ru, Telegram, VK или другая HTTPS-страница)", "", "url") + '<div class="admin-actions"><button type="submit">Получить метаданные</button></div></form>'
+      + '<h2>Импорт по ссылке</h2><p class="notice">VC.ru / Open Graph — реальный импорт. Telegram — частичный (URL + опционально Bot API). VK — реальный при VK_ACCESS_TOKEN, иначе разбор URL и ручной ввод. Внешние просмотры площадок не смешиваются с аналитикой сайта.</p><form class="editor" id="importer">' + field("URL (VC.ru, Telegram, VK или другая HTTPS-страница)", "", "url") + '<div class="admin-actions"><button type="submit">Получить метаданные</button></div></form>'
       + state.publications.map(function (item) {
         var unpublish = item.status === "published" ? '<button type="button" data-unpublish="' + escapeAttr(item.id) + '">Снять с публикации</button>' : "";
         return '<article class="admin-card"><h3>' + escapeText(item.title) + '</h3><p class="status">' + escapeText(item.status) + '</p><div class="admin-actions"><button type="button" data-edit="' + escapeAttr(item.id) + '">Править</button>' + unpublish + '<button type="button" data-delete="' + escapeAttr(item.id) + '">Удалить</button></div></article>';
@@ -250,12 +260,17 @@
         draft.title = result.title || draft.title;
         draft.summary = result.summary || draft.summary;
         draft.date = result.date || draft.date;
-        draft.author = result.author || "";
+        draft.author = result.author || draft.author || "";
         draft.sourceName = result.sourceName || result.source || "";
         draft.sourceUrl = result.sourceUrl || "";
+        draft.externalId = result.externalId || draft.externalId || "";
         draft.coverNote = result.coverUrl || "";
         if (!draft.slug && result.suggestedSlug) draft.slug = result.suggestedSlug;
         render();
+        if (result.duplicate) {
+          showSuccess("Внимание: похожая публикация уже есть («" + result.duplicate.title + "»). Проверьте дубликат перед сохранением.");
+          return;
+        }
         if (result.needs_manual) {
           showSuccess(result.unavailable || "Заполните поля вручную. Автоматический импорт для этого источника пока недоступен.");
           return;
@@ -336,6 +351,69 @@
         showSuccess(status === "published"
           ? "Публикация сохранена и опубликована."
           : "Черновик сохранён.");
+      });
+    }).catch(showError);
+  }
+
+  function renderStats() {
+    panel.innerHTML = '<p class="notice">Только просмотры страниц этого сайта. Внешние просмотры VC.ru, Telegram и VK сюда не входят.</p><p class="notice">Нужны таблицы из schema/d1-engagement.sql.</p>';
+    api("/api/stats?days=30").then(function (result) {
+      var popular = (result.popular || []).map(function (item) {
+        return '<article class="admin-card"><h3>' + escapeText(item.path) + '</h3><p class="status">' + escapeText(String(item.views)) + " просмотров за период</p></article>";
+      }).join("") || '<p class="notice">Пока нет данных.</p>';
+      panel.innerHTML = '<p class="notice">Метрика: site_views. Период с ' + escapeText(result.fromDay || "") + ".</p>"
+        + "<p>Всего: " + escapeText(String(result.total || 0)) + "</p>"
+        + '<h2>Популярные пути</h2>' + popular;
+    }).catch(showError);
+  }
+
+  function renderComments() {
+    panel.innerHTML = '<p class="notice">Комментарии сайта проходят модерацию перед публикацией. Регистрация пользователей не требуется.</p>';
+    api("/api/comments?status=pending").then(function (result) {
+      var rows = (result.comments || []).map(function (item) {
+        return '<article class="admin-card" data-id="' + escapeAttr(item.id) + '">'
+          + "<h3>" + escapeText(item.author_name) + "</h3>"
+          + '<p class="status">' + escapeText(item.publication_id) + " · " + escapeText(item.created_at) + "</p>"
+          + "<p>" + escapeText(item.body) + "</p>"
+          + '<div class="admin-actions">'
+          + '<button type="button" data-approve="' + escapeAttr(item.id) + '">Одобрить</button>'
+          + '<button type="button" data-reject="' + escapeAttr(item.id) + '">Отклонить</button>'
+          + '<button type="button" data-remove="' + escapeAttr(item.id) + '">Удалить</button>'
+          + "</div></article>";
+      }).join("") || '<p class="notice">Очередь модерации пуста.</p>';
+      panel.innerHTML = '<h2>На модерации</h2>' + rows;
+      panel.querySelectorAll("[data-approve]").forEach(function (button) {
+        button.addEventListener("click", function () {
+          api("/api/comments/" + button.getAttribute("data-approve") + "/status", {
+            method: "POST",
+            json: { status: "approved" }
+          }).then(function () {
+            return renderComments();
+          }).then(function () {
+            showSuccess("Комментарий одобрен.");
+          }).catch(showError);
+        });
+      });
+      panel.querySelectorAll("[data-reject]").forEach(function (button) {
+        button.addEventListener("click", function () {
+          api("/api/comments/" + button.getAttribute("data-reject") + "/status", {
+            method: "POST",
+            json: { status: "rejected" }
+          }).then(function () {
+            return renderComments();
+          }).then(function () {
+            showSuccess("Комментарий отклонён.");
+          }).catch(showError);
+        });
+      });
+      panel.querySelectorAll("[data-remove]").forEach(function (button) {
+        button.addEventListener("click", function () {
+          api("/api/comments/" + button.getAttribute("data-remove"), { method: "DELETE" }).then(function () {
+            return renderComments();
+          }).then(function () {
+            showSuccess("Комментарий удалён.");
+          }).catch(showError);
+        });
       });
     }).catch(showError);
   }

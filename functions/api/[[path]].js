@@ -15,6 +15,8 @@ import { applyShell } from "../lib/shell.js";
 import { SYSTEM_PAGES } from "../lib/defaults.js";
 import { login, logout } from "../lib/access.js";
 import { importFromUrl, listSources } from "../lib/sources.js";
+import { createComment, deleteComment, listComments, moderateComment } from "../lib/comments.js";
+import { getSiteViewStats, recordSiteView } from "../lib/views.js";
 
 function json(body, status = 200) {
   return Response.json(body, { status, headers: { "cache-control": "no-store" } });
@@ -41,18 +43,93 @@ export async function onRequest(context) {
   if (method === "GET" && resource === "session") return json({ email: context.data.admin });
   if (method === "GET" && resource === "content") return json(await loadState(env));
 
-  if (method === "GET" && resource === "sources") return json({ sources: listSources() });
+  if (method === "GET" && resource === "sources") return json({ sources: listSources(env) });
 
   if (method === "POST" && resource === "import") {
     const body = await request.json().catch(() => null);
-    const result = await importFromUrl(body?.url);
+    const result = await importFromUrl(body?.url, env);
     if (result.error) return json(result, 400);
+    if (env.DB && (result.sourceUrl || result.externalId)) {
+      try {
+        const state = await loadState(env);
+        const duplicate = state.publications.find((item) =>
+          (result.sourceUrl && item.sourceUrl === result.sourceUrl)
+          || (result.externalId && item.externalId === result.externalId)
+        );
+        if (duplicate) {
+          result.duplicate = {
+            id: duplicate.id,
+            slug: duplicate.slug,
+            title: duplicate.title,
+            status: duplicate.status
+          };
+        }
+      } catch {
+        /* duplicate hint is optional */
+      }
+    }
     return json(result);
+  }
+
+  if (method === "POST" && resource === "views") {
+    const body = await request.json().catch(() => null);
+    const result = await recordSiteView(request, env, body?.path || "");
+    if (!result.ok) return json({ error: result.error }, result.status || 400);
+    return json({ ok: true, counted: result.counted, reason: result.reason || null });
+  }
+
+  if (method === "GET" && resource === "comments") {
+    const url = new URL(request.url);
+    const publicationId = url.searchParams.get("publicationId") || url.searchParams.get("publication_id") || "";
+    const status = url.searchParams.get("status") || "approved";
+    // Unauthenticated callers only see approved comments for one publication.
+    if (!context.data.admin) {
+      if (!publicationId) return json({ error: "Нужен publicationId." }, 400);
+      const result = await listComments(env, { publicationId, status: "approved" });
+      if (result.error) return json({ error: result.error }, result.status || 503);
+      return json(result);
+    }
+    const result = await listComments(env, {
+      publicationId: publicationId || undefined,
+      status: status === "pending" || status === "approved" || status === "all" ? status : "approved"
+    });
+    if (result.error) return json({ error: result.error }, result.status || 503);
+    return json(result);
+  }
+
+  if (method === "POST" && resource === "comments" && !id) {
+    const body = await request.json().catch(() => null);
+    const result = await createComment(request, env, body);
+    if (!result.ok) return json({ error: result.error }, result.status || 400);
+    return json({ ok: true, comment: result.comment, message: result.message }, result.status || 201);
   }
 
   const missing = database(env);
   if (missing) return missing;
   const state = await loadState(env);
+
+  if (method === "GET" && resource === "stats") {
+    const url = new URL(request.url);
+    const result = await getSiteViewStats(env, {
+      path: url.searchParams.get("path") || "",
+      days: Number(url.searchParams.get("days") || 30)
+    });
+    if (result.error) return json({ error: result.error }, result.status || 503);
+    return json(result);
+  }
+
+  if (method === "POST" && resource === "comments" && id && action === "status") {
+    const body = await request.json().catch(() => null);
+    const result = await moderateComment(env, id, body?.status);
+    if (!result.ok) return json({ error: result.error }, result.status || 400);
+    return json(result);
+  }
+
+  if (method === "DELETE" && resource === "comments" && id) {
+    const result = await deleteComment(env, id);
+    if (!result.ok) return json({ error: result.error }, result.status || 400);
+    return json(result);
+  }
 
   if (method === "PUT" && resource === "pages" && SYSTEM_PAGES.includes(id)) {
     const body = await request.json().catch(() => null);
