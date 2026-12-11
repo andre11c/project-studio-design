@@ -322,11 +322,11 @@ button {
 
 .hero,
 .block {
-  padding: 4.5rem 0;
+  padding: 3.25rem 0;
 }
 
 .page-hero {
-  padding: 1.25rem 0 3.5rem;
+  padding: 0.35rem 0 2.4rem;
 }
 
 .crumb-wrap {
@@ -336,10 +336,10 @@ button {
 .hero {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(16rem, 0.85fr);
-  gap: 3.5rem;
+  gap: 3rem;
   align-items: end;
-  padding-top: 5.5rem;
-  padding-bottom: 4rem;
+  padding-top: 4rem;
+  padding-bottom: 3rem;
 }
 
 .rule {
@@ -717,6 +717,29 @@ button {
   font-weight: 560;
   letter-spacing: -0.03em;
   text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.prose--follow,
+.follow {
+  margin-top: 1.25rem;
+}
+
+.kicker--tight {
+  margin-bottom: 0.8rem;
+}
+
+.section-head--follow {
+  margin-top: 2.5rem;
+}
+
+.stack--article {
+  margin-top: 2rem;
+}
+
+.hp {
+  position: absolute;
+  left: -9999px;
 }
 
 .footer {
@@ -957,10 +980,18 @@ button {
   color: #a11;
 }
 
-.hash-compact {
+.hash-compact,
+.hash-note {
   display: grid;
   gap: 0.4rem;
   max-width: 36rem;
+}
+
+.hash-note__value {
+  margin: 0.15rem 0 0.2rem;
+  font-family: var(--mono);
+  font-size: 1.35rem;
+  letter-spacing: -0.04em;
 }
 
 .hash-figure {

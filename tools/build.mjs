@@ -25,6 +25,7 @@ const nav = [
   ["/directions/", "Направления"],
   ["/products/", "Продукты"],
   ["/publications/", "Публикации"],
+  ["/studio-hash/", "Studio Hash"],
   ["/media/", "Медиа"],
   ["/contacts/", "Контакты"]
 ];
@@ -554,7 +555,7 @@ const notFound = layout({
   body: `<header class="wrap page-hero">
     <p class="kicker">404</p>
     <h1>Страница не найдена</h1>
-    <p class="lede">Адреса, которого вы открыли, на сайте нет.</p>
+    <p class="lede">Такого адреса на сайте нет.</p>
     <div class="actions"><a class="btn" href="/">На главную</a></div>
   </header>`
 });

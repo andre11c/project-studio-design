@@ -80,6 +80,24 @@ export async function onRequest(context) {
   }
 
   const response = await context.next();
+  if (response.status === 404 && method === "GET" && !path.startsWith("/api") && !path.startsWith("/admin") && !path.startsWith("/media/") && !/\.[a-z0-9]+$/i.test(path)) {
+    try {
+      const missing = env.ASSETS ? await env.ASSETS.fetch(new URL("/404.html", request.url)) : null;
+      if (missing?.ok) {
+        const html = absoluteMeta(await missing.text(), url.origin);
+        return new Response(html, {
+          status: 404,
+          headers: {
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-store",
+            "x-robots-tag": "noindex"
+          }
+        });
+      }
+    } catch {
+      /* Оставляем ответ платформы, если файл 404 недоступен. */
+    }
+  }
   const type = response.headers.get("content-type") || "";
   if (request.method !== "GET" || !type.includes("text/html") || path.startsWith("/admin")) return response;
   const html = absoluteMeta(await response.text(), url.origin);

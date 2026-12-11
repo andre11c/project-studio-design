@@ -109,6 +109,6 @@ export function renderBlocks(blocks) {
       return `<p><a class="external" href="${escapeHtml(block.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(block.label)}<span class="sr-only">, откроется в новой вкладке</span></a></p>`;
     }
     const src = block.key ? `/media/${block.key}` : block.src;
-    return `<figure class="cover"><img src="${escapeHtml(src)}" alt="${escapeHtml(block.alt)}"></figure>`;
+    return `<figure class="cover"><img src="${escapeHtml(src)}" alt="${escapeHtml(block.alt)}" loading="lazy" decoding="async"></figure>`;
   }).join("");
 }

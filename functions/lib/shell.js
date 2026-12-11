@@ -57,5 +57,15 @@ export function absoluteMeta(html, origin) {
       `<meta property="og:site_name" content="Project Studio Design">\n  <meta property="og:url" content="${origin}${canonicalPath}">`
     );
   }
+  if (!next.includes('name="twitter:title"')) {
+    const title = next.match(/<meta property="og:title" content="([^"]*)">/);
+    const description = next.match(/<meta property="og:description" content="([^"]*)">/);
+    if (title) {
+      const tags = `  <meta name="twitter:title" content="${title[1]}">${description ? `\n  <meta name="twitter:description" content="${description[1]}">` : ""}\n  `;
+      next = next.includes('name="twitter:card"')
+        ? next.replace('<meta name="twitter:card"', `${tags}<meta name="twitter:card"`)
+        : next.replace("</head>", `${tags}</head>`);
+    }
+  }
   return next;
 }

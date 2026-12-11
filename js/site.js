@@ -86,6 +86,9 @@
         menu.focus();
       }
     });
+    nav.addEventListener("click", function (event) {
+      if (event.target.closest("a")) window.setTimeout(closeMenu, 0);
+    });
     if (typeof desktop.addEventListener === "function") desktop.addEventListener("change", syncNav);
     else if (typeof desktop.addListener === "function") desktop.addListener(syncNav);
     menu.setAttribute("aria-label", "Открыть меню");
