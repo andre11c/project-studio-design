@@ -3,6 +3,10 @@ name = "project-studio-design"
 compatibility_date = "2026-12-10"
 pages_build_output_dir = "."
 
+# PBKDF2 login derivation needs headroom beyond the default Pages CPU budget.
+[limits]
+cpu_ms = 1000
+
 # Existing D1 database. This binding does not create the database or run SQL.
 [[d1_databases]]
 binding = "DB"

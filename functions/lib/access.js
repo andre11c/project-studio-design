@@ -286,9 +286,10 @@ export async function login(request, env) {
       200,
       { "set-cookie": sessionCookieHeader(token, Math.floor(SESSION_TTL_MS / 1000)) }
     );
-  } catch {
-    logAuthDiag({ psd_auth: "auth_runtime", stage });
-    return json({ error: "Вход временно недоступен.", code: "auth_runtime" }, 503);
+  } catch (error) {
+    const message = error && typeof error.message === "string" ? error.message.slice(0, 160) : "unknown";
+    logAuthDiag({ psd_auth: "auth_runtime", stage, message });
+    return json({ error: "Вход временно недоступен.", code: "auth_runtime", stage }, 503);
   }
 }
 

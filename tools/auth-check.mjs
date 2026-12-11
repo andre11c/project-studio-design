@@ -501,10 +501,9 @@ try {
   runtimeParsedLog = null;
 }
 check("login auth_runtime on d1 throw", runtimeResponse.status === 503 && runtimeBody.code === "auth_runtime");
-check("runtime response omits stage detail and secrets", runtimeBody.detail === undefined
-  && runtimeBody.stage === undefined
+check("runtime response includes stage without secrets", runtimeBody.stage === "auth_cleanup"
+  && runtimeBody.detail === undefined
   && !Object.prototype.hasOwnProperty.call(runtimeBody, "detail")
-  && !Object.prototype.hasOwnProperty.call(runtimeBody, "stage")
   && !runtimeText.includes(password)
   && !runtimeText.includes(salt)
   && !runtimeText.includes(hash)
@@ -512,7 +511,7 @@ check("runtime response omits stage detail and secrets", runtimeBody.detail === 
   && runtimeParsedLog
   && runtimeParsedLog.psd_auth === "auth_runtime"
   && runtimeParsedLog.stage === "auth_cleanup"
-  && !runtimeLogs.some((line) => line.includes(password) || line.includes(salt) || line.includes(hash) || line.includes("simulated-d1-failure")));
+  && !runtimeLogs.some((line) => line.includes(password) || line.includes(salt) || line.includes(hash)));
 
 const slashLogin = await through("/api/login/", {
   method: "POST",
