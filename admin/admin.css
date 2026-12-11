@@ -146,6 +146,17 @@
   text-transform: uppercase;
 }
 
+.overview-grid {
+  display: grid;
+  gap: 1rem;
+}
+
+@media (min-width: 820px) {
+  .overview-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 .cover-controls,
 .media-result {
   display: grid;

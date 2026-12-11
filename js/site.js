@@ -86,6 +86,32 @@
   var activeFilter = "all";
   var activeQuery = "";
 
+  function readPublicationParams() {
+    try {
+      var params = new URLSearchParams(window.location.search || "");
+      activeFilter = params.get("category") || "all";
+      activeQuery = String(params.get("q") || "").trim().toLowerCase();
+    } catch (error) {
+      activeFilter = "all";
+      activeQuery = "";
+    }
+  }
+
+  function writePublicationParams() {
+    if (!filters && !searchInput) return;
+    try {
+      var url = new URL(window.location.href);
+      if (activeFilter && activeFilter !== "all") url.searchParams.set("category", activeFilter);
+      else url.searchParams.delete("category");
+      if (activeQuery) url.searchParams.set("q", activeQuery);
+      else url.searchParams.delete("q");
+      var next = url.pathname + (url.searchParams.toString() ? "?" + url.searchParams.toString() : "") + url.hash;
+      window.history.replaceState({}, "", next);
+    } catch (error) {
+      /* history can be unavailable */
+    }
+  }
+
   function applyPublicationFilters() {
     var visible = 0;
     document.querySelectorAll("[data-entries] .entry, .entries .entry").forEach(function (entry) {
@@ -97,6 +123,20 @@
       if (show) visible += 1;
     });
     if (emptyFilter) emptyFilter.hidden = visible !== 0;
+    writePublicationParams();
+  }
+
+  if (filters || searchInput) {
+    readPublicationParams();
+    if (searchInput && activeQuery) searchInput.value = activeQuery;
+    if (filters) {
+      var selected = filters.querySelector('button[data-filter="' + activeFilter + '"]') || filters.querySelector('button[data-filter="all"]');
+      filters.querySelectorAll("button").forEach(function (item) {
+        item.setAttribute("aria-pressed", item === selected ? "true" : "false");
+      });
+      if (!filters.querySelector('button[data-filter="' + activeFilter + '"]')) activeFilter = "all";
+    }
+    applyPublicationFilters();
   }
 
   if (filters) {

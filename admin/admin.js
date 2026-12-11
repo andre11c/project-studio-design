@@ -221,7 +221,7 @@
 
   function render() {
     if (tab === "overview") {
-      panel.innerHTML = '<p class="notice">Навигация сайта здесь не удаляется. Публичная страница меняется после сохранения, когда подключена база D1. До первого сохранения сайт остаётся статическим.</p><p>Публикаций: ' + state.publications.length + ". Площадок: " + state.platforms.length + ".</p>";
+      renderOverview();
       return;
     }
     if (tab === "pages") return renderPages();
@@ -233,6 +233,38 @@
     if (tab === "stats") return renderStats();
     if (tab === "comments") return renderComments();
     if (tab === "media") return renderMedia();
+  }
+
+  function renderOverview() {
+    var pubs = state.publications || [];
+    var drafts = pubs.filter(function (item) { return item.status !== "published"; }).length;
+    var published = pubs.filter(function (item) { return item.status === "published"; }).length;
+    var directions = (state.directions || []).filter(function (item) { return item.status !== "hidden"; }).length;
+    var products = (state.products || []).filter(function (item) { return item.visibility !== "hidden" && item.status !== "hidden"; }).length;
+    var platforms = (state.platforms || []).filter(function (item) { return item.status !== "hidden"; }).length;
+    panel.innerHTML = '<p class="notice">Публичная страница обновляется после сохранения при подключённой D1. До первого сохранения сайт остаётся статическим shell.</p>'
+      + '<div class="overview-grid">'
+      + '<article class="admin-card"><h3>Публикации</h3><p class="status">' + published + " опубликовано · " + drafts + " черновиков</p>"
+      + '<div class="admin-actions"><button type="button" data-go-tab="publications">Открыть публикации</button></div></article>'
+      + '<article class="admin-card"><h3>Комментарии</h3><p class="status" data-pending-comments>Загрузка очереди…</p>'
+      + '<div class="admin-actions"><button type="button" data-go-tab="comments">Модерация</button></div></article>'
+      + '<article class="admin-card"><h3>Каталог</h3><p class="status">Направлений: ' + directions + " · продуктов: " + products + " · площадок: " + platforms + "</p>"
+      + '<div class="admin-actions"><button type="button" data-go-tab="media">Медиа</button><button type="button" data-go-tab="stats">Статистика</button></div></article>'
+      + "</div>";
+    panel.querySelectorAll("[data-go-tab]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        switchTab(button.getAttribute("data-go-tab"));
+      });
+    });
+    api("/api/comments?status=pending").then(function (result) {
+      var pending = (result.comments || []).length;
+      var node = panel.querySelector("[data-pending-comments]");
+      if (!node) return;
+      node.textContent = pending ? (pending + " на модерации") : "Очередь пуста";
+    }).catch(function () {
+      var node = panel.querySelector("[data-pending-comments]");
+      if (node) node.textContent = "Очередь временно недоступна";
+    });
   }
 
   function renderPages() {
@@ -670,11 +702,36 @@
     }).catch(showError);
   }
 
+  function pathLabel(path) {
+    var value = String(path || "");
+    if (value === "/") return "Главная";
+    if (value === "/publications/") return "Публикации";
+    if (value === "/about/") return "О проекте";
+    if (value === "/directions/") return "Направления";
+    if (value === "/products/") return "Продукты";
+    if (value === "/media/") return "Медиа";
+    if (value === "/contacts/") return "Контакты";
+    var pubMatch = value.match(/^\/publications\/([^/]+)\/?$/);
+    if (pubMatch) {
+      var found = (state.publications || []).find(function (item) { return item.slug === pubMatch[1]; });
+      if (found) return found.title;
+    }
+    var dirMatch = value.match(/^\/directions\/([^/]+)\/?$/);
+    if (dirMatch) {
+      var direction = (state.directions || []).find(function (item) { return item.slug === dirMatch[1]; });
+      if (direction) return direction.title;
+    }
+    return value;
+  }
+
   function renderStats() {
     panel.innerHTML = '<p class="notice">Только просмотры страниц этого сайта. Внешние просмотры VC.ru, Telegram и VK сюда не входят.</p><p class="notice">Нужны таблицы из schema/d1-engagement.sql.</p>';
     api("/api/stats?days=30").then(function (result) {
       var popular = (result.popular || []).map(function (item) {
-        return '<article class="admin-card"><h3>' + escapeText(item.path) + '</h3><p class="status">' + escapeText(String(item.views)) + " просмотров за период</p></article>";
+        var label = pathLabel(item.path);
+        var secondary = label === item.path ? "" : '<p class="notice">' + escapeText(item.path) + "</p>";
+        return '<article class="admin-card"><h3>' + escapeText(label) + "</h3>" + secondary
+          + '<p class="status">' + escapeText(String(item.views)) + " просмотров за период</p></article>";
       }).join("") || '<p class="notice">Пока нет данных.</p>';
       panel.innerHTML = '<p class="notice">Метрика: site_views. Период с ' + escapeText(result.fromDay || "") + ".</p>"
         + "<p>Всего: " + escapeText(String(result.total || 0)) + "</p>"
