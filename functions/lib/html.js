@@ -184,17 +184,32 @@ export function plans(state) {
     ...visibleDirections.map((item, index) => ({ path: `/directions/${item.slug}/`, shell: "/directions/graphic-design/", title: `${item.title} — Project Studio Design`, description: item.summary, main: directionMain(state, item, index), current: "/directions/" })),
     { path: "/products/", shell: "/products/", title: "Продукты — Project Studio Design", description: state.pages.products.lede, main: productsMain(state), current: "/products/" },
     { path: "/publications/", shell: "/publications/", title: "Публикации — Project Studio Design", description: published.length ? `${state.pages.publications.lede} Сейчас доступно материалов: ${published.length}.` : state.pages.publications.lede, main: publicationsMain(state), current: "/publications/", feed: true },
-    ...published.map((item) => ({
-      path: `/publications/${item.slug}/`,
-      shell: "/publications/",
-      title: `${item.title} — Project Studio Design`,
-      description: item.summary,
-      main: articleMain(state, item),
-      current: "/publications/",
-      ogType: "article",
-      ogImage: item.coverKey ? `/media/${item.coverKey}` : "",
-      ogImageAlt: item.title
-    })),
+    ...published.map((item) => {
+      const category = state.categories.find((entry) => entry.id === item.category);
+      return {
+        path: `/publications/${item.slug}/`,
+        shell: "/publications/",
+        title: `${item.title} — Project Studio Design`,
+        description: item.summary,
+        main: articleMain(state, item),
+        current: "/publications/",
+        ogType: "article",
+        ogImage: item.coverKey ? `/media/${item.coverKey}` : "",
+        ogImageAlt: item.title,
+        jsonLd: {
+          "@context": "https://schema.org",
+          "@type": "Article",
+          headline: item.title,
+          description: item.summary,
+          datePublished: item.date,
+          author: item.author ? { "@type": "Person", name: item.author } : { "@type": "Organization", name: "Project Studio Design" },
+          publisher: { "@type": "Organization", name: "Project Studio Design" },
+          articleSection: category ? category.title : item.category,
+          mainEntityOfPage: `/publications/${item.slug}/`,
+          ...(item.coverKey ? { image: [`/media/${item.coverKey}`] } : {})
+        }
+      };
+    }),
     { path: "/media/", shell: "/media/", title: "Медиа — официальные площадки Project Studio Design", description: state.pages.media.lede, main: mediaMain(state), current: "/media/" },
     { path: "/contacts/", shell: "/contacts/", title: "Контакты — Project Studio Design", description: state.pages.contacts.lede, main: contactsMain(state), current: "/contacts/" }
   ];

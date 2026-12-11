@@ -35,6 +35,10 @@
   border-color: var(--ink);
 }
 
+.field-label {
+  display: block;
+}
+
 .admin-card,
 .editor {
   display: grid;

@@ -85,25 +85,29 @@
   var emptyFilter = document.querySelector("[data-pub-empty]");
   var activeFilter = "all";
   var activeQuery = "";
+  var displayQuery = "";
+  var publicationFiltersTouched = false;
 
   function readPublicationParams() {
     try {
       var params = new URLSearchParams(window.location.search || "");
       activeFilter = params.get("category") || "all";
-      activeQuery = String(params.get("q") || "").trim().toLowerCase();
+      displayQuery = String(params.get("q") || "").trim();
+      activeQuery = displayQuery.toLowerCase();
     } catch (error) {
       activeFilter = "all";
+      displayQuery = "";
       activeQuery = "";
     }
   }
 
   function writePublicationParams() {
-    if (!filters && !searchInput) return;
+    if (!publicationFiltersTouched || (!filters && !searchInput)) return;
     try {
       var url = new URL(window.location.href);
       if (activeFilter && activeFilter !== "all") url.searchParams.set("category", activeFilter);
       else url.searchParams.delete("category");
-      if (activeQuery) url.searchParams.set("q", activeQuery);
+      if (displayQuery) url.searchParams.set("q", displayQuery);
       else url.searchParams.delete("q");
       var next = url.pathname + (url.searchParams.toString() ? "?" + url.searchParams.toString() : "") + url.hash;
       window.history.replaceState({}, "", next);
@@ -126,9 +130,10 @@
     writePublicationParams();
   }
 
-  if (filters || searchInput) {
+  function syncPublicationFiltersFromUrl() {
+    if (!filters && !searchInput) return;
     readPublicationParams();
-    if (searchInput && activeQuery) searchInput.value = activeQuery;
+    if (searchInput) searchInput.value = displayQuery;
     if (filters) {
       var selected = filters.querySelector('button[data-filter="' + activeFilter + '"]') || filters.querySelector('button[data-filter="all"]');
       filters.querySelectorAll("button").forEach(function (item) {
@@ -139,10 +144,19 @@
     applyPublicationFilters();
   }
 
+  if (filters || searchInput) {
+    syncPublicationFiltersFromUrl();
+    window.addEventListener("pageshow", function () {
+      publicationFiltersTouched = false;
+      syncPublicationFiltersFromUrl();
+    });
+  }
+
   if (filters) {
     filters.addEventListener("click", function (event) {
       var button = event.target.closest("button[data-filter]");
       if (!button) return;
+      publicationFiltersTouched = true;
       activeFilter = button.getAttribute("data-filter") || "all";
       filters.querySelectorAll("button").forEach(function (item) {
         item.setAttribute("aria-pressed", item === button ? "true" : "false");
@@ -153,7 +167,9 @@
 
   if (searchInput) {
     searchInput.addEventListener("input", function () {
-      activeQuery = String(searchInput.value || "").trim().toLowerCase();
+      publicationFiltersTouched = true;
+      displayQuery = String(searchInput.value || "").trim();
+      activeQuery = displayQuery.toLowerCase();
       applyPublicationFilters();
     });
   }

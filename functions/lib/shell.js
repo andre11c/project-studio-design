@@ -29,6 +29,14 @@ export function applyShell(html, plan) {
       );
     }
   }
+  if (plan.jsonLd) {
+    const payload = `<script type="application/ld+json">${JSON.stringify(plan.jsonLd).replace(/</g, "\\u003c")}</script>`;
+    if (next.includes('type="application/ld+json"')) {
+      next = next.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, payload);
+    } else {
+      next = next.replace("</head>", `  ${payload}\n</head>`);
+    }
+  }
   if (plan.current === "/") {
     next = next.replace('<a href="/">Главная</a>', '<a href="/" aria-current="page">Главная</a>');
   } else {

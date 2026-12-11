@@ -51,7 +51,7 @@
   }
 
   function field(label, value, key, multiline) {
-    return '<label>' + label + (multiline
+    return '<label><span class="field-label">' + escapeText(label) + "</span>" + (multiline
       ? '<textarea data-key="' + key + '" rows="4">' + escapeText(value || "") + "</textarea>"
       : '<input data-key="' + key + '" value="' + escapeAttr(value || "") + '">') + "</label>";
   }
@@ -492,8 +492,9 @@
         + '<button type="button" data-delete="' + escapeAttr(item.id) + '">Удалить</button></div></article>';
     }).join("") || '<p class="notice">Нет публикаций по текущему фильтру.</p>';
 
+    var canReset = Boolean(draft.id || draft.title || draft.summary || draft.slug || draft.coverKey || (draft.blocks && draft.blocks.length));
     panel.innerHTML = '<form class="editor" id="publication"><div class="editor-head"><h2>' + (draft.id ? "Редактирование" : "Новая публикация") + "</h2>"
-      + (draft.id ? '<button type="button" data-new-publication>Новая</button>' : "") + "</div>"
+      + (canReset ? '<button type="button" data-new-publication>Сбросить</button>' : "") + "</div>"
       + field("Заголовок", draft.title, "title") + field("Описание", draft.summary, "summary", true) + field("Адрес", draft.slug, "slug")
       + '<p class="notice" data-slug-hint>' + (draft.slug
         ? ("Публичный путь: /publications/" + escapeText(draft.slug) + "/")
@@ -526,8 +527,10 @@
     if (newPublication) {
       newPublication.addEventListener("click", function () {
         syncDraftFromForm();
-        if ((draft.title || draft.summary || (draft.blocks && draft.blocks.length)) && !window.confirm("Сбросить текущую форму и начать новую публикацию?")) return;
+        if ((draft.id || draft.title || draft.summary || draft.coverKey || (draft.blocks && draft.blocks.length))
+          && !window.confirm("Сбросить текущую форму и начать новую публикацию?")) return;
         draft = emptyPublication();
+        listQuery = "";
         renderPublications();
         showSuccess("Форма очищена для новой публикации.");
       });
@@ -724,6 +727,58 @@
     return Object.assign({}, draft, read(document.querySelector("#publication")), { status: status, blocks: draft.blocks.slice() });
   }
 
+  function pruneBlocksForSave(blocks) {
+    var kept = [];
+    var error = "";
+    (blocks || []).forEach(function (block) {
+      if (!block || !block.type) return;
+      if (block.type === "divider") {
+        kept.push({ type: "divider" });
+        return;
+      }
+      if (block.type === "heading" || block.type === "paragraph" || block.type === "quote") {
+        var text = String(block.text || "").trim();
+        if (!text) return;
+        if (block.type === "heading") kept.push({ type: "heading", level: block.level === 3 ? 3 : 2, text: text });
+        else kept.push({ type: block.type, text: text });
+        return;
+      }
+      if (block.type === "list") {
+        var items = (block.items || []).map(function (item) { return String(item || "").trim(); }).filter(Boolean);
+        if (!items.length) return;
+        kept.push({ type: "list", ordered: Boolean(block.ordered), items: items });
+        return;
+      }
+      if (block.type === "link") {
+        var href = String(block.href || "").trim();
+        var label = String(block.label || "").trim();
+        if (!href && !label) return;
+        if (!label || !href) {
+          error = error || "В блоке ссылки нужны подпись и HTTPS-адрес.";
+          return;
+        }
+        if (!/^https:\/\//i.test(href)) {
+          error = error || "Ссылка в содержании должна начинаться с https://.";
+          return;
+        }
+        kept.push({ type: "link", href: href, label: label });
+        return;
+      }
+      if (block.type === "image") {
+        var key = String(block.key || "").trim();
+        var src = String(block.src || "").trim();
+        var alt = String(block.alt || "").trim();
+        if (!key && !src) return;
+        if (src && !/^https:\/\//i.test(src)) {
+          error = error || "URL изображения должен начинаться с https://.";
+          return;
+        }
+        kept.push({ type: "image", key: key, src: src, alt: alt });
+      }
+    });
+    return { blocks: kept, error: error };
+  }
+
   function savePublication(status) {
     var body = currentPublication(status);
     if (!String(body.title || "").trim() || !String(body.summary || "").trim()) {
@@ -733,6 +788,13 @@
     if (!String(body.slug || "").trim()) body.slug = "";
     if (body.sourceUrl) body.sourceUrl = String(body.sourceUrl).trim();
     if (body.coverKey) body.coverKey = String(body.coverKey).trim();
+    var pruned = pruneBlocksForSave(body.blocks);
+    if (pruned.error) {
+      showError(new Error(pruned.error));
+      return;
+    }
+    body.blocks = pruned.blocks;
+    draft.blocks = pruned.blocks.slice();
     var slug = String(body.slug || "").trim().toLowerCase();
     if (slug) {
       var clash = (state.publications || []).find(function (item) {
@@ -900,9 +962,10 @@
   document.querySelector("#login-form").addEventListener("submit", function (event) {
     event.preventDefault();
     loginError.hidden = true;
-    var password = event.currentTarget.password.value;
+    var form = event.currentTarget;
+    var password = form.password.value;
     api("/api/login", { method: "POST", json: { password: password } }).then(function (result) {
-      event.currentTarget.reset();
+      form.reset();
       showWorkspace(result.email);
       return reload();
     }).catch(function (error) {

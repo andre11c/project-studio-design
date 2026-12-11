@@ -204,6 +204,7 @@ check("plans include publications index", Boolean(listPlan));
 check("article plan uses article main", articlePlan.main.includes(title));
 check("covered article plan sets og image", coveredPlan?.ogImage === "/media/11111111-1111-4111-8111-111111111111");
 check("covered article plan sets og type", coveredPlan?.ogType === "article");
+check("covered article plan sets Article jsonLd", coveredPlan?.jsonLd?.["@type"] === "Article" && coveredPlan?.jsonLd?.headline);
 
 const { applyShell } = await import("../functions/lib/shell.js");
 const shellSample = `<!doctype html><html><head>
@@ -221,6 +222,7 @@ const shelled = applyShell(shellSample, coveredPlan);
 check("applyShell uses cover as og:image", shelled.includes('property="og:image" content="/media/11111111-1111-4111-8111-111111111111"'));
 check("applyShell uses cover as twitter:image", shelled.includes('name="twitter:image" content="/media/11111111-1111-4111-8111-111111111111"'));
 check("applyShell sets og:type article", shelled.includes('property="og:type" content="article"'));
+check("applyShell injects Article jsonLd", shelled.includes('"@type":"Article"') && shelled.includes("Новая публикация для проверки порядка"));
 
 const edited = publicationFrom({
   ...listed,
