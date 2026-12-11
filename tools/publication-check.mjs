@@ -189,6 +189,10 @@ check("article title rendered", articleHtml.includes(`<h1>${title}</h1>`) || art
 check("article source link", articleHtml.includes(sourceUrl) && articleHtml.includes("noopener"));
 check("article comments form supports replies", articleHtml.includes("data-comment-parent") && articleHtml.includes("data-reply-cancel"));
 check("article comments show loading state", articleHtml.includes("Загрузка комментариев"));
+check("article formats date in Russian", /января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря/.test(articleHtml));
+
+const relatedHtml = articleMain(state, state.publications.find((item) => item.id === "pub-new-order"));
+check("related section shows same-category neighbor", relatedHtml.includes("Ещё по теме") && relatedHtml.includes("Старая публикация для проверки порядка"));
 
 const planned = plans(state);
 const articlePlan = planned.find((item) => item.path === `/publications/${slug}/`);

@@ -26,6 +26,31 @@ function publishedByRecency(state) {
     });
 }
 
+const MONTHS_RU = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
+
+function formatPubDate(value) {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  const parsed = Date.parse(raw);
+  if (!Number.isFinite(parsed)) return raw;
+  const date = new Date(parsed);
+  return `${date.getUTCDate()} ${MONTHS_RU[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
+}
+
+function relatedPublications(state, item) {
+  return publishedByRecency(state)
+    .filter((entry) => entry.id !== item.id && entry.slug !== item.slug)
+    .filter((entry) => !item.category || entry.category === item.category)
+    .slice(0, 3);
+}
+
+function publicationCards(state, items) {
+  return items.map((entry) => {
+    const category = state.categories.find((row) => row.id === entry.category);
+    return `<article class="entry"><p class="meta"><span>${escapeHtml(category ? category.title : entry.category)}</span><time datetime="${escapeHtml(entry.date)}">${escapeHtml(formatPubDate(entry.date))}</time></p><h3><a href="/publications/${escapeHtml(entry.slug)}/">${escapeHtml(entry.title)}</a></h3><p>${escapeHtml(entry.summary)}</p></article>`;
+  }).join("");
+}
+
 export function homeMain(state) {
   const page = state.pages.home;
   const directions = state.directions.filter((item) => item.status !== "hidden");
@@ -65,10 +90,7 @@ export function homeMain(state) {
     if (!latest.length) {
       return `<p><a class="text-link" href="/publications/">Открыть раздел публикаций</a></p>`;
     }
-    return `<div class="entries entries--compact">${latest.map((item) => {
-      const category = state.categories.find((entry) => entry.id === item.category);
-      return `<article class="entry"><p class="meta"><span>${escapeHtml(category ? category.title : item.category)}</span><time datetime="${escapeHtml(item.date)}">${escapeHtml(item.date)}</time></p><h3><a href="/publications/${escapeHtml(item.slug)}/">${escapeHtml(item.title)}</a></h3><p>${escapeHtml(item.summary)}</p></article>`;
-    }).join("")}</div><p style="margin-top:1.25rem"><a class="text-link" href="/publications/">Все публикации</a></p>`;
+    return `<div class="entries entries--compact">${publicationCards(state, latest)}</div><p style="margin-top:1.25rem"><a class="text-link" href="/publications/">Все публикации</a></p>`;
   })()}</div></section>
   <section class="block band"><div class="wrap"><div class="section-head"><p class="kicker">05 — Площадки</p><h2>${escapeHtml(page.mediaTitle)}</h2><p>${escapeHtml(page.mediaNote)}</p></div>${platformList(platforms)}</div></section>`;
 }
@@ -114,7 +136,7 @@ export function publicationsMain(state) {
   const list = items.length
     ? `<div class="pub-toolbar"><label class="pub-search">Поиск по материалам<input type="search" data-pub-search placeholder="Название или фрагмент описания" autocomplete="off"></label><div class="filters" data-filters role="group" aria-label="Категории публикаций"><button type="button" data-filter="all" aria-pressed="true">Все</button>${state.categories.map((category) => `<button type="button" data-filter="${escapeHtml(category.id)}" aria-pressed="false">${escapeHtml(category.title)}</button>`).join("")}</div></div><div class="entries" data-entries>${items.map((item) => {
       const category = state.categories.find((entry) => entry.id === item.category);
-      return `<article class="entry" data-category="${escapeHtml(item.category)}" data-search="${escapeHtml(`${item.title} ${item.summary} ${category ? category.title : item.category}`.toLowerCase())}"><p class="meta"><span>${escapeHtml(category ? category.title : item.category)}</span><time datetime="${escapeHtml(item.date)}">${escapeHtml(item.date)}</time></p><h3><a href="/publications/${escapeHtml(item.slug)}/">${escapeHtml(item.title)}</a></h3><p>${escapeHtml(item.summary)}</p></article>`;
+      return `<article class="entry" data-category="${escapeHtml(item.category)}" data-search="${escapeHtml(`${item.title} ${item.summary} ${category ? category.title : item.category}`.toLowerCase())}"><p class="meta"><span>${escapeHtml(category ? category.title : item.category)}</span><time datetime="${escapeHtml(item.date)}">${escapeHtml(formatPubDate(item.date))}</time></p><h3><a href="/publications/${escapeHtml(item.slug)}/">${escapeHtml(item.title)}</a></h3><p>${escapeHtml(item.summary)}</p></article>`;
     }).join("")}</div><p class="empty" data-pub-empty hidden role="status">По этому запросу ничего не найдено. Сбросьте поиск или выберите другую категорию.</p>`
     : `<div class="empty" role="status"><p>Опубликованных материалов пока нет.</p><p>Когда текст будет готов, он появится здесь карточкой. Ссылок на несуществующие статьи на сайте нет.</p></div><div class="section-head" style="margin-top:2.5rem"><h2>Категории, которые уже предусмотрены</h2></div><ul class="principles">${state.categories.map((item, index) => `<li><span class="num">${number(index + 1)}</span><p><strong>${escapeHtml(item.title)}.</strong> ${escapeHtml(item.text)}</p></li>`).join("")}</ul>`;
   return `${crumbs([["/", "Главная"], ["/publications/", "Публикации"]])}
@@ -126,11 +148,15 @@ export function articleMain(state, item) {
   const category = state.categories.find((entry) => entry.id === item.category);
   const cover = item.coverKey ? `<figure class="cover"><img src="/media/${escapeHtml(item.coverKey)}" alt=""></figure>` : "";
   const source = item.sourceUrl ? `<p>${external(item.sourceUrl, item.sourceName || "Оригинал")}</p>` : "";
+  const related = relatedPublications(state, item);
+  const relatedBlock = related.length
+    ? `<section class="block"><div class="wrap"><div class="section-head"><p class="kicker">Ещё по теме</p><h2>${escapeHtml(category ? category.title : "Похожие материалы")}</h2></div><div class="entries entries--compact">${publicationCards(state, related)}</div><p style="margin-top:1.25rem"><a class="text-link" href="/publications/${item.category ? `?category=${escapeHtml(item.category)}` : ""}">Все публикации${category ? ` · ${escapeHtml(category.title)}` : ""}</a></p></div></section>`
+    : `<section class="block"><div class="wrap"><p><a class="text-link" href="/publications/">Все публикации</a></p></div></section>`;
   const comments = item.id
     ? `<section class="block band" data-comments data-publication-id="${escapeHtml(item.id)}"><div class="wrap"><div class="section-head"><h2>Комментарии</h2><p class="lede">Без регистрации. Сообщения проходят модерацию.</p></div><div data-comments-list class="stack" role="status"><p class="notice">Загрузка комментариев…</p></div><form class="editor" data-comments-form><label class="sr-only" for="comment-website">Сайт</label><input id="comment-website" name="website" type="text" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true"><input type="hidden" name="parentId" value="" data-comment-parent><p class="notice" data-reply-hint hidden></p><label>Имя<input name="authorName" type="text" maxlength="80" required></label><label>Комментарий<textarea name="body" rows="4" maxlength="2000" required></textarea></label><div class="admin-actions"><button type="submit">Отправить</button><button type="button" data-reply-cancel hidden>Отменить ответ</button></div><p class="notice" data-comments-status hidden></p></form></div></section>`
     : "";
   return `${crumbs([["/", "Главная"], ["/publications/", "Публикации"], [`/publications/${item.slug}/`, item.title]])}
-    <article class="wrap page-hero"><p class="kicker">${escapeHtml(category ? category.title : "Публикация")}</p><h1>${escapeHtml(item.title)}</h1><p class="meta"><time datetime="${escapeHtml(item.date)}">${escapeHtml(item.date)}</time>${item.author ? `<span>${escapeHtml(item.author)}</span>` : ""}</p>${cover}<div class="stack" style="margin-top:2rem">${renderBlocks(item.blocks)}</div>${source}</article>${comments}`;
+    <article class="wrap page-hero"><p class="kicker">${escapeHtml(category ? category.title : "Публикация")}</p><h1>${escapeHtml(item.title)}</h1><p class="meta"><time datetime="${escapeHtml(item.date)}">${escapeHtml(formatPubDate(item.date))}</time>${item.author ? `<span>${escapeHtml(item.author)}</span>` : ""}</p>${cover}<div class="stack" style="margin-top:2rem">${renderBlocks(item.blocks)}</div>${source}</article>${relatedBlock}${comments}`;
 }
 
 export function mediaMain(state) {
