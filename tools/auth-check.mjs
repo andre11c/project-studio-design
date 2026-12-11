@@ -22,6 +22,7 @@ const {
   SESSION_COOKIE,
   SESSION_TTL_MS,
   authorize,
+  inspectPasswordConfig,
   isPublicAuthApi,
   normalizeApiPath,
   normalizePath,
@@ -389,6 +390,129 @@ check("bad salt rejected", passwordConfig({ ...baseEnv, ADMIN_PASSWORD_SALT: byt
 check("bad hash rejected", passwordConfig({ ...baseEnv, ADMIN_PASSWORD_HASH: bytesToBase64(new Uint8Array(16)) }) === null);
 check("bad iterations rejected", passwordConfig({ ...baseEnv, ADMIN_PASSWORD_ITERATIONS: "999" }) === null);
 check("valid secrets accepted", passwordConfig(baseEnv) !== null);
+
+const inspectMissingSalt = inspectPasswordConfig({ ...baseEnv, ADMIN_PASSWORD_SALT: "" });
+check("inspect missing salt", !inspectMissingSalt.ok && inspectMissingSalt.detail === "cfg_salt_missing");
+const inspectInvalidSalt = inspectPasswordConfig({ ...baseEnv, ADMIN_PASSWORD_SALT: "%%%not-base64%%%" });
+check("inspect invalid salt", !inspectInvalidSalt.ok && inspectInvalidSalt.detail === "cfg_salt_invalid");
+const inspectShortSalt = inspectPasswordConfig({ ...baseEnv, ADMIN_PASSWORD_SALT: bytesToBase64(new Uint8Array(8)) });
+check("inspect short salt", !inspectShortSalt.ok && inspectShortSalt.detail === "cfg_salt_length");
+const inspectMissingHash = inspectPasswordConfig({ ...baseEnv, ADMIN_PASSWORD_HASH: "   " });
+check("inspect missing hash", !inspectMissingHash.ok && inspectMissingHash.detail === "cfg_hash_missing");
+const inspectInvalidHash = inspectPasswordConfig({ ...baseEnv, ADMIN_PASSWORD_HASH: "%%%not-base64%%%" });
+check("inspect invalid hash", !inspectInvalidHash.ok && inspectInvalidHash.detail === "cfg_hash_invalid");
+const inspectShortHash = inspectPasswordConfig({ ...baseEnv, ADMIN_PASSWORD_HASH: bytesToBase64(new Uint8Array(16)) });
+check("inspect short hash", !inspectShortHash.ok && inspectShortHash.detail === "cfg_hash_length");
+const inspectBadIter = inspectPasswordConfig({ ...baseEnv, ADMIN_PASSWORD_ITERATIONS: "999" });
+check("inspect bad iterations", !inspectBadIter.ok && inspectBadIter.detail === "cfg_iterations_invalid");
+const inspectOk = inspectPasswordConfig(baseEnv);
+check("inspect valid config", inspectOk.ok === true && Boolean(inspectOk.config));
+check("inspect failure omits secrets", !("salt" in inspectMissingSalt) && !("hash" in inspectMissingSalt) && !("config" in inspectMissingSalt));
+
+async function loginDiag(extraEnv, passwordValue = password) {
+  return through("/api/login", {
+    method: "POST",
+    headers: {
+      Origin: "https://project-studio-design.pages.dev",
+      "X-PSD-Request": "1",
+      "content-type": "application/json",
+      "CF-Connecting-IP": "203.0.113.90"
+    },
+    body: JSON.stringify({ password: passwordValue })
+  }, envWithDb(extraEnv));
+}
+
+function captureLogs(run) {
+  const lines = [];
+  const original = console.log;
+  console.log = (...args) => {
+    lines.push(args.map((value) => String(value)).join(" "));
+  };
+  return Promise.resolve()
+    .then(run)
+    .finally(() => {
+      console.log = original;
+    })
+    .then((result) => ({ result, lines }));
+}
+
+async function expectAuthConfig(extraEnv, expectedDetail) {
+  const { result, lines } = await captureLogs(() => loginDiag(extraEnv));
+  const body = await result.json();
+  const text = JSON.stringify(body);
+  const logLine = lines.find((line) => line.includes('"psd_auth":"auth_config"'));
+  let parsedLog = null;
+  try {
+    parsedLog = logLine ? JSON.parse(logLine) : null;
+  } catch {
+    parsedLog = null;
+  }
+  check(`login auth_config ${expectedDetail}`, result.status === 503
+    && body.code === "auth_config"
+    && body.detail === undefined
+    && !Object.prototype.hasOwnProperty.call(body, "detail")
+    && parsedLog
+    && parsedLog.psd_auth === "auth_config"
+    && parsedLog.detail === expectedDetail
+    && !text.includes(password)
+    && !text.includes(salt)
+    && !text.includes(hash)
+    && !lines.some((line) => line.includes(password) || line.includes(salt) || line.includes(hash)));
+}
+
+await expectAuthConfig({ ADMIN_PASSWORD_SALT: "" }, "cfg_salt_missing");
+await expectAuthConfig({ ADMIN_PASSWORD_SALT: "%%%not-base64%%%" }, "cfg_salt_invalid");
+await expectAuthConfig({ ADMIN_PASSWORD_SALT: bytesToBase64(new Uint8Array(8)) }, "cfg_salt_length");
+await expectAuthConfig({ ADMIN_PASSWORD_HASH: "" }, "cfg_hash_missing");
+await expectAuthConfig({ ADMIN_PASSWORD_HASH: "%%%not-base64%%%" }, "cfg_hash_invalid");
+await expectAuthConfig({ ADMIN_PASSWORD_HASH: bytesToBase64(new Uint8Array(16)) }, "cfg_hash_length");
+await expectAuthConfig({ ADMIN_PASSWORD_ITERATIONS: "999" }, "cfg_iterations_invalid");
+
+const runtimeFail = envWithDb();
+const realPrepare = runtimeFail.env.DB.prepare.bind(runtimeFail.env.DB);
+runtimeFail.env.DB.prepare = (sql) => {
+  if (String(sql).includes("DELETE FROM sessions WHERE expires_at")) {
+    return {
+      bind() { return this; },
+      async run() { throw new Error("simulated-d1-failure"); },
+      async first() { throw new Error("simulated-d1-failure"); },
+      async all() { throw new Error("simulated-d1-failure"); }
+    };
+  }
+  return realPrepare(sql);
+};
+const { result: runtimeResponse, lines: runtimeLogs } = await captureLogs(() => through("/api/login", {
+  method: "POST",
+  headers: {
+    Origin: "https://project-studio-design.pages.dev",
+    "X-PSD-Request": "1",
+    "content-type": "application/json",
+    "CF-Connecting-IP": "203.0.113.91"
+  },
+  body: JSON.stringify({ password })
+}, runtimeFail));
+const runtimeBody = await runtimeResponse.json();
+const runtimeText = JSON.stringify(runtimeBody);
+const runtimeLogLine = runtimeLogs.find((line) => line.includes('"psd_auth":"auth_runtime"'));
+let runtimeParsedLog = null;
+try {
+  runtimeParsedLog = runtimeLogLine ? JSON.parse(runtimeLogLine) : null;
+} catch {
+  runtimeParsedLog = null;
+}
+check("login auth_runtime on d1 throw", runtimeResponse.status === 503 && runtimeBody.code === "auth_runtime");
+check("runtime response omits stage detail and secrets", runtimeBody.detail === undefined
+  && runtimeBody.stage === undefined
+  && !Object.prototype.hasOwnProperty.call(runtimeBody, "detail")
+  && !Object.prototype.hasOwnProperty.call(runtimeBody, "stage")
+  && !runtimeText.includes(password)
+  && !runtimeText.includes(salt)
+  && !runtimeText.includes(hash)
+  && !runtimeText.includes("simulated-d1-failure")
+  && runtimeParsedLog
+  && runtimeParsedLog.psd_auth === "auth_runtime"
+  && runtimeParsedLog.stage === "auth_cleanup"
+  && !runtimeLogs.some((line) => line.includes(password) || line.includes(salt) || line.includes(hash) || line.includes("simulated-d1-failure")));
 
 const slashLogin = await through("/api/login/", {
   method: "POST",

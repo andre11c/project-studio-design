@@ -105,22 +105,64 @@ export function passwordVersion(env) {
   return value || DEFAULT_PASSWORD_VERSION;
 }
 
-export function passwordConfig(env) {
+function secretPresent(value) {
+  return String(value ?? "").trim().length > 0;
+}
+
+/**
+ * Validates password secrets without returning or logging secret values.
+ * On success: { ok: true, config }.
+ * On failure: { ok: false, detail } with a static cfg_* code only.
+ */
+export function inspectPasswordConfig(env) {
+  if (!secretPresent(env.ADMIN_PASSWORD_SALT)) {
+    return { ok: false, detail: "cfg_salt_missing" };
+  }
   const saltBytes = decodeBase64Secret(env.ADMIN_PASSWORD_SALT);
+  if (!saltBytes) {
+    return { ok: false, detail: "cfg_salt_invalid" };
+  }
+  if (saltBytes.byteLength < 16) {
+    return { ok: false, detail: "cfg_salt_length" };
+  }
+
+  if (!secretPresent(env.ADMIN_PASSWORD_HASH)) {
+    return { ok: false, detail: "cfg_hash_missing" };
+  }
   const hashBytes = decodeBase64Secret(env.ADMIN_PASSWORD_HASH);
+  if (!hashBytes) {
+    return { ok: false, detail: "cfg_hash_invalid" };
+  }
+  if (hashBytes.byteLength !== 32) {
+    return { ok: false, detail: "cfg_hash_length" };
+  }
+
   const iterationsRaw = env.ADMIN_PASSWORD_ITERATIONS;
   const iterations = iterationsRaw === undefined || iterationsRaw === null || iterationsRaw === ""
     ? DEFAULT_ITERATIONS
     : Number(iterationsRaw);
-  if (!saltBytes || saltBytes.byteLength < 16) return null;
-  if (!hashBytes || hashBytes.byteLength !== 32) return null;
-  if (!Number.isInteger(iterations) || iterations < 100000 || iterations > 5000000) return null;
+  if (!Number.isInteger(iterations) || iterations < 100000 || iterations > 5000000) {
+    return { ok: false, detail: "cfg_iterations_invalid" };
+  }
+
   return {
-    salt: String(env.ADMIN_PASSWORD_SALT).trim(),
-    hash: String(env.ADMIN_PASSWORD_HASH).trim(),
-    iterations,
-    version: passwordVersion(env)
+    ok: true,
+    config: {
+      salt: String(env.ADMIN_PASSWORD_SALT).trim(),
+      hash: String(env.ADMIN_PASSWORD_HASH).trim(),
+      iterations,
+      version: passwordVersion(env)
+    }
   };
+}
+
+export function passwordConfig(env) {
+  const inspected = inspectPasswordConfig(env);
+  return inspected.ok ? inspected.config : null;
+}
+
+function logAuthDiag(payload) {
+  console.log(JSON.stringify(payload));
 }
 
 export function adminLabel(env) {
@@ -190,8 +232,12 @@ export async function recordLoginFailure(env, ip, now = Date.now()) {
 
 export async function login(request, env) {
   if (!env.DB) return json({ error: "База D1 ещё не подключена." }, 503);
-  const config = passwordConfig(env);
-  if (!config) return json({ error: "Вход временно недоступен." }, 503);
+  const inspected = inspectPasswordConfig(env);
+  if (!inspected.ok) {
+    logAuthDiag({ psd_auth: "auth_config", detail: inspected.detail });
+    return json({ error: "Вход временно недоступен.", code: "auth_config" }, 503);
+  }
+  const config = inspected.config;
 
   let body;
   try {
@@ -206,20 +252,25 @@ export async function login(request, env) {
 
   const ip = clientIp(request);
   const now = Date.now();
+  let stage = "auth_cleanup";
   try {
     await cleanupAuthTables(env);
+    stage = "auth_lock_check";
     if (await isIpLocked(env, ip, now)) {
       return json({ error: "Неверный пароль или вход временно недоступен." }, 429);
     }
 
+    stage = "auth_password_derive";
     const derived = await derivePasswordHash(password, config.salt, config.iterations);
     const valid = timingSafeEqual(derived, config.hash);
     if (!valid) {
+      stage = "auth_failure_record";
       const row = await recordLoginFailure(env, ip, now);
       const locked = Boolean(row?.locked_until && Date.parse(row.locked_until) > now);
       return json({ error: "Неверный пароль или вход временно недоступен." }, locked ? 429 : 401);
     }
 
+    stage = "auth_session_create";
     await env.DB.prepare("DELETE FROM login_attempts WHERE ip = ?").bind(ip).run();
     const token = randomToken(32);
     const tokenHash = await sha256Hex(token);
@@ -236,7 +287,8 @@ export async function login(request, env) {
       { "set-cookie": sessionCookieHeader(token, Math.floor(SESSION_TTL_MS / 1000)) }
     );
   } catch {
-    return json({ error: "Вход временно недоступен." }, 503);
+    logAuthDiag({ psd_auth: "auth_runtime", stage });
+    return json({ error: "Вход временно недоступен.", code: "auth_runtime" }, 503);
   }
 }
 
