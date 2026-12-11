@@ -16,9 +16,9 @@ Updated: 2026-12-11
 
 ## Next (needs permission)
 
-1. Controlled Production Deploy sequence from checklist.
-2. Production D1 engagement migration.
-3. Production smoke (draft-only preferred).
+1. Controlled merge `engineering/publication-pipeline` → `master` per `MERGE-PLAN.md`.
+2. Production Deploy (may be triggered by master push) + D1 engagement migration.
+3. Production smoke (draft create must not return `unknown_operation`).
 
 ## Blocked
 
