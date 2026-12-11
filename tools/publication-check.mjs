@@ -143,6 +143,7 @@ const listHtml = publicationsMain(state);
 check("list contains title", listHtml.includes(title));
 check("list contains detail link", listHtml.includes(`/publications/${slug}/`));
 check("list has search control", listHtml.includes("data-pub-search"));
+check("list links RSS feed", listHtml.includes("/feed.xml"));
 check("list omits draft-only empty copy", !listHtml.includes("Опубликованных материалов пока нет."));
 
 const { homeMain } = await import("../functions/lib/html.js");

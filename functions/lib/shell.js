@@ -21,6 +21,14 @@ export function applyShell(html, plan) {
     next = put(next, /(<meta property="og:image:alt" content=")[^"]*(")/, plan.ogImageAlt);
   }
   next = next.replace(/<link rel="canonical" href="[^"]*">/, () => `<link rel="canonical" href="${escapeHtml(plan.path)}">`);
+  if (plan.feed) {
+    if (!next.includes('type="application/rss+xml"')) {
+      next = next.replace(
+        /<link rel="canonical" href="[^"]*">/,
+        (match) => `${match}\n  <link rel="alternate" type="application/rss+xml" title="Публикации Project Studio Design" href="/feed.xml">`
+      );
+    }
+  }
   if (plan.current === "/") {
     next = next.replace('<a href="/">Главная</a>', '<a href="/" aria-current="page">Главная</a>');
   } else {

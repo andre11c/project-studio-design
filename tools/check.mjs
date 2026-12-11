@@ -33,7 +33,7 @@ for (const file of files) {
   if (html.includes("example.com") || html.includes("localhost")) errors.push(`${file} fake url`);
   const hrefs = [...html.matchAll(/href="(\/[^"]*)"/g)].map((match) => match[1].split("#")[0]);
   for (const href of hrefs) {
-    if (href.startsWith("/css") || href.startsWith("/js") || href.startsWith("/assets") || /\.(css|js|png|svg|woff2)$/.test(href)) continue;
+    if (href.startsWith("/css") || href.startsWith("/js") || href.startsWith("/assets") || href === "/feed.xml" || href === "/sitemap.xml" || /\.(css|js|png|svg|woff2|xml)$/.test(href)) continue;
     if (!paths.has(href)) errors.push(`${file} missing ${href}`);
   }
 }
