@@ -124,7 +124,7 @@
 | check (HTML) | ok |
 | build.mjs | ok (13 pages) |
 | Secrets in Git | No real Production secrets committed (test placeholders only) |
-| Wrangler live Pages Functions | Optional; not required for merge review. Not Production Verified. |
+| Wrangler local Pages Functions (1.7) | `pages functions build` + `pages dev` smoke ok — see `CLOUDFLARE-RUNTIME-VERIFICATION.md`. Still **not** Production Verified. |
 
 ## 8. Controlled merge order (when permitted)
 

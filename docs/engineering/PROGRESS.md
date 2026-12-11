@@ -14,6 +14,11 @@ Updated: 2026-12-11
   - URL-authoritative `resolveApiRoute` + richer `unknown_operation` payload.
   - Docs: `API-ROUTING-DIAGNOSIS.md`; regressions for missing `params.path`.
 
+## Local Cloudflare runtime (1.7)
+
+- Wrangler **4.173.1** `pages functions build` ok; `pages dev` + local D1 smoke ok (`tools/wrangler-runtime-smoke.mjs`).
+- Doc: `CLOUDFLARE-RUNTIME-VERIFICATION.md`. Not Production Verified.
+
 ## Next (needs permission)
 
 1. Controlled merge `engineering/publication-pipeline` → `master` per `MERGE-PLAN.md`.
