@@ -43,7 +43,9 @@ export async function onRequest(context) {
 
   if (method === "POST" && resource === "import") {
     const body = await request.json().catch(() => null);
-    return json(await importPublication(body?.url));
+    const result = await importPublication(body?.url);
+    if (result.error) return json(result, 400);
+    return json(result);
   }
 
   const missing = database(env);

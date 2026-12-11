@@ -82,6 +82,14 @@
   color: var(--muted);
 }
 
+.success {
+  margin: 0 0 1rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+
 .error {
   color: var(--ink);
   border-left: 2px solid var(--accent);

@@ -42,7 +42,13 @@ export function baseline() {
 function overlay(base, records) {
   const state = structuredClone(base);
   for (const record of records) {
-    const body = JSON.parse(record.body);
+    let body;
+    try {
+      body = JSON.parse(record.body);
+    } catch {
+      continue;
+    }
+    if (!body || typeof body !== "object" || Array.isArray(body)) continue;
     if (record.kind === "page" && state.pages[record.id]) state.pages[record.id] = body;
     if (record.kind === "direction") {
       const index = state.directions.findIndex((item) => item.slug === record.id);
@@ -112,24 +118,47 @@ export function cleanLink(value) {
   return url ? url.toString() : null;
 }
 
+const CYRILLIC_SLUG = {
+  а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "e", ж: "zh", з: "z", и: "i", й: "i",
+  к: "k", л: "l", м: "m", н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f",
+  х: "h", ц: "c", ч: "ch", ш: "sh", щ: "sch", ъ: "", ы: "y", ь: "", э: "e", ю: "yu", я: "ya"
+};
+
+/** Builds a URL slug from a title. Russian letters are transliterated to Latin. */
+export function slugFromTitle(value) {
+  const raw = String(value || "").trim().toLowerCase();
+  let out = "";
+  for (const char of raw) {
+    if (CYRILLIC_SLUG[char] !== undefined) out += CYRILLIC_SLUG[char];
+    else if (/[a-z0-9]/.test(char)) out += char;
+    else if (/[\s._—–-]/.test(char)) out += "-";
+  }
+  return out.replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 80).replace(/-$/g, "");
+}
+
 export function publicationFrom(input, id) {
-  const slug = String(input.slug || "").trim().toLowerCase();
+  const rawSlug = String(input.slug || "").trim().toLowerCase() || slugFromTitle(input.title);
+  const slug = rawSlug;
   if (!/^[a-z0-9-]{2,80}$/.test(slug)) return { error: "Нужен адрес из латинских букв, цифр и дефиса." };
   const title = String(input.title || "").trim().slice(0, 300);
   const summary = String(input.summary || "").trim().slice(0, 1000);
   if (!title || !summary) return { error: "Нужны заголовок и описание." };
   const source = input.sourceUrl ? publicHttpsUrl(input.sourceUrl) : null;
   if (input.sourceUrl && !source) return { error: "Ссылка на оригинал должна быть публичным HTTPS-адресом." };
+  const category = String(input.category || "articles").trim().toLowerCase() || "articles";
+  if (!/^[a-z0-9-]{2,40}$/.test(category)) return { error: "Категория: латиница и дефис." };
+  const positionRaw = Number(input.position);
+  const position = Number.isFinite(positionRaw) ? positionRaw : Date.now();
   return {
     id,
     kind: "publication",
     status: input.status === "published" ? "published" : "draft",
-    position: Date.now(),
+    position,
     body: {
       slug,
       title,
       summary,
-      category: String(input.category || "articles"),
+      category,
       date: String(input.date || new Date().toISOString().slice(0, 10)),
       author: String(input.author || "").trim().slice(0, 200),
       sourceName: String(input.sourceName || "").trim().slice(0, 200),

@@ -1,3 +1,4 @@
+import { slugFromTitle } from "./content.js";
 import { publicHttpsUrl } from "./guards.js";
 
 function decode(value) {
@@ -55,20 +56,31 @@ export async function importPublication(target) {
       current = next;
       continue;
     }
-    if (!response.ok) return { manual: true, sourceUrl: current.toString() };
+    if (!response.ok) {
+      return { error: "Не удалось загрузить страницу источника.", sourceUrl: current.toString() };
+    }
     const html = await readLimited(response);
     const host = current.hostname.replace(/^www\./, "");
+    const title = meta(html, "og:title");
+    const summary = meta(html, "og:description") || meta(html, "description");
+    if (!title.trim()) {
+      return {
+        error: "Метаданные не найдены. Заполните поля вручную.",
+        sourceUrl: current.toString()
+      };
+    }
     return {
       manual: false,
       adapter: host === "vc.ru" || host === "vcru.ru" ? "vc.ru" : "open-graph",
-      title: meta(html, "og:title"),
-      summary: meta(html, "og:description") || meta(html, "description"),
+      title,
+      summary,
       coverUrl: publicHttpsUrl(meta(html, "og:image"))?.toString() || "",
       date: (meta(html, "article:published_time") || "").slice(0, 10),
       author: meta(html, "author") || meta(html, "article:author"),
       sourceUrl: current.toString(),
-      sourceName: host
+      sourceName: host,
+      suggestedSlug: slugFromTitle(title)
     };
   }
-  return { manual: true, sourceUrl: current.toString() };
+  return { error: "Слишком много перенаправлений.", sourceUrl: current.toString() };
 }

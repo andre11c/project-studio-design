@@ -13,7 +13,7 @@ registerHooks({
   }
 });
 
-const { baseline } = await import("../functions/lib/content.js");
+const { baseline, publicationFrom, slugFromTitle } = await import("../functions/lib/content.js");
 
 const failures = [];
 function check(name, value) {
@@ -47,6 +47,31 @@ const state = baseline();
 check("teny status", state.products.find((item) => item.id === "teny").status.includes("локальный выпуск"));
 check("nine platforms", state.platforms.length === 9);
 check("six directions", state.directions.length === 6);
+
+const slug = slugFromTitle("Как создать свою нейросеть на домашнем компьютере: пишем и обучаем модель на Python");
+check("slug from russian title", /^[a-z0-9-]{2,80}$/.test(slug) && slug.includes("neiroset") && slug.startsWith("kak-sozdat"));
+const created = publicationFrom({
+  title: "Как создать свою нейросеть на домашнем компьютере: пишем и обучаем модель на Python",
+  summary: "Разбор локального обучения модели на Python по материалу VC.ru.",
+  sourceUrl: "https://vc.ru/ai/3302217-sozdanie-nevroseti-na-domashnem-kompyutere",
+  status: "published",
+  blocks: [{ type: "paragraph", text: "Тестовый абзац." }]
+}, "pub-1");
+check("publication from title slug", !created.error && created.body.slug === slug && created.body.sourceUrl.includes("vc.ru"));
+const edited = publicationFrom({
+  ...created.body,
+  status: created.status,
+  position: 42,
+  title: "Обновлённый заголовок",
+  summary: created.body.summary
+}, "pub-1");
+check("publication edit keeps position", !edited.error && edited.position === 42 && edited.body.title === "Обновлённый заголовок");
+check("publication rejects bad category", publicationFrom({
+  title: "T",
+  summary: "S",
+  slug: "ok-slug",
+  category: "bad category!"
+}, "pub-2").error);
 
 const request = new Request("https://example.test/api/pages/home", { method: "POST", headers: { Origin: "https://evil.test", "X-PSD-Request": "1" } });
 check("csrf rejected", sameOriginMutation(request) === false);

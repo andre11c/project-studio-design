@@ -58,12 +58,24 @@
     return data;
   }
 
+  function clearFlash() {
+    if (!panel) return;
+    panel.querySelectorAll("p.error, p.success").forEach(function (node) { node.remove(); });
+  }
+
   function showError(error) {
     if (!panel || panel.hidden || !workspace || workspace.hidden) {
       showLoginError(error.message);
       return;
     }
-    panel.insertAdjacentHTML("afterbegin", '<p class="error">' + escapeText(error.message) + "</p>");
+    clearFlash();
+    panel.insertAdjacentHTML("afterbegin", '<p class="error" role="alert">' + escapeText(error.message) + "</p>");
+  }
+
+  function showSuccess(message) {
+    if (!panel || panel.hidden || !workspace || workspace.hidden) return;
+    clearFlash();
+    panel.insertAdjacentHTML("afterbegin", '<p class="success" role="status">' + escapeText(message) + "</p>");
   }
 
   function showLoginError(message) {
@@ -242,8 +254,9 @@
         draft.sourceName = result.sourceName || "";
         draft.sourceUrl = result.sourceUrl || "";
         draft.coverNote = result.coverUrl || "";
-        if (!result.title && result.manual) draft.summary = draft.summary || "";
+        if (!draft.slug && result.suggestedSlug) draft.slug = result.suggestedSlug;
         render();
+        showSuccess("Метаданные импортированы. Проверьте поля и сохраните публикацию.");
       }).catch(showError);
     });
     panel.querySelectorAll("[data-edit]").forEach(function (button) {
@@ -311,7 +324,11 @@
     var path = draft.id ? "/api/publications/" + draft.id : "/api/publications";
     api(path, { method: draft.id ? "PUT" : "POST", json: body }).then(function () {
       draft = emptyPublication();
-      reload();
+      return reload().then(function () {
+        showSuccess(status === "published"
+          ? "Публикация сохранена и опубликована."
+          : "Черновик сохранён.");
+      });
     }).catch(showError);
   }
 
