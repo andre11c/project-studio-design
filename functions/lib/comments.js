@@ -1,5 +1,6 @@
 import { clientIp } from "./access.js";
 import { sha256Hex } from "./crypto.js";
+import { ensureEngagement } from "./engagement-schema.js";
 
 const COMMENT_WINDOW_MS = 10 * 60 * 1000;
 const COMMENT_MAX_PER_WINDOW = 3;
@@ -42,6 +43,7 @@ export async function listComments(env, { publicationId, status = "approved", li
   if (!env?.DB) return { error: "База D1 ещё не подключена.", status: 503 };
   const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 100);
   try {
+    await ensureEngagement(env);
     if (publicationId && status === "approved") {
       const rows = (await env.DB.prepare(
         "SELECT id, publication_id, author_name, body, status, created_at, parent_id FROM comments WHERE publication_id = ? AND status = 'approved' ORDER BY created_at ASC LIMIT ?"
@@ -88,6 +90,7 @@ export async function createComment(request, env, rawBody) {
   const windowStart = new Date(Math.floor(now / COMMENT_WINDOW_MS) * COMMENT_WINDOW_MS).toISOString();
 
   try {
+    await ensureEngagement(env);
     const publication = await env.DB.prepare(
       "SELECT id, status FROM records WHERE id = ? AND kind = 'publication'"
     ).bind(parsed.publicationId).first();
@@ -142,6 +145,7 @@ export async function moderateComment(env, id, status) {
   if (!next) return { ok: false, status: 400, error: "Статус: pending, approved или rejected." };
   if (!/^[0-9a-f-]{36}$/i.test(String(id || ""))) return { ok: false, status: 400, error: "Некорректный идентификатор." };
   try {
+    await ensureEngagement(env);
     const result = await env.DB.prepare("UPDATE comments SET status = ? WHERE id = ?").bind(next, id).run();
     if (!(Number(result?.meta?.changes || 0) > 0)) {
       return { ok: false, status: 404, error: "Комментарий не найден." };
@@ -156,6 +160,7 @@ export async function deleteComment(env, id) {
   if (!env?.DB) return { ok: false, status: 503, error: "База D1 ещё не подключена." };
   if (!/^[0-9a-f-]{36}$/i.test(String(id || ""))) return { ok: false, status: 400, error: "Некорректный идентификатор." };
   try {
+    await ensureEngagement(env);
     const result = await env.DB.prepare("DELETE FROM comments WHERE id = ?").bind(id).run();
     if (!(Number(result?.meta?.changes || 0) > 0)) {
       return { ok: false, status: 404, error: "Комментарий не найден." };

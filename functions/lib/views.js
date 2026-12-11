@@ -1,5 +1,6 @@
 import { clientIp } from "./access.js";
 import { sha256Hex } from "./crypto.js";
+import { ensureEngagement } from "./engagement-schema.js";
 
 const BOT_UA = /bot|spider|crawl|slurp|facebookexternalhit|preview|wget|curl|python-requests|httpclient|monitoring|uptime|headless|phantom|selenium|scrapy/i;
 const MAX_VIEWS_PER_VISITOR_DAY = 40;
@@ -29,6 +30,7 @@ export function isAllowedViewPath(path) {
   if (/^\/(about|products|media|contacts)\/$/i.test(path)) return true;
   if (/^\/directions(\/[a-z0-9-]+)?\/$/i.test(path)) return true;
   if (/^\/publications(\/[a-z0-9-]+)?\/$/i.test(path)) return true;
+  if (/^\/studio-hash\/$/i.test(path)) return true;
   return false;
 }
 
@@ -59,6 +61,7 @@ export async function recordSiteView(request, env, pathInput) {
   const now = new Date().toISOString();
 
   try {
+    await ensureEngagement(env);
     const budgetInsert = await env.DB.prepare(
       "INSERT OR IGNORE INTO site_view_budget (visitor_hash, day, counted) VALUES (?, ?, 0)"
     ).bind(visitorHash, day).run();
@@ -106,6 +109,7 @@ export async function getSiteViewStats(env, { path = "", days = 30 } = {}) {
   const windowDays = Math.min(Math.max(Number(days) || 30, 1), 90);
   const fromDay = utcDay(Date.now() - (windowDays - 1) * 24 * 60 * 60 * 1000);
   try {
+    await ensureEngagement(env);
     let rows;
     if (path) {
       const normalized = normalizeViewPath(path);

@@ -46,6 +46,7 @@ check("path canonicalize no slash", normalizeViewPath("/about") === "/about/");
 check("path rejects admin", normalizeViewPath("/admin/") === "");
 check("path rejects api", normalizeViewPath("/api/views") === "");
 check("allowed publication path", isAllowedViewPath("/publications/demo/"));
+check("allowed studio hash", isAllowedViewPath("/studio-hash/"));
 check("allowed about after canonicalize", isAllowedViewPath(normalizeViewPath("/about")));
 check("reject invented path", !isAllowedViewPath("/hack/pwn/"));
 check("utc day shape", /^\d{4}-\d{2}-\d{2}$/.test(utcDay()));
@@ -114,6 +115,9 @@ function memoryDb(seed = {}) {
   function prepare(sql) {
     const text = String(sql);
     return {
+      async run() {
+        return this.bind().run();
+      },
       bind(...args) {
         const bound = args;
         return {
