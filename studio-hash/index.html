@@ -19,7 +19,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="/assets/og.png">
   <link rel="icon" href="/assets/brand/mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/css/site.css?v=7">
+  <link rel="stylesheet" href="/css/site.css?v=9">
   <script>
     (function () {
       document.documentElement.classList.add("js");
@@ -60,7 +60,7 @@
       <p class="lede">Клик начисляет SH. Улучшение увеличивает мощность следующего клика. Общий баланс — Studio Hash Balance, Balance of Independence.</p>
     </header>
     <section class="block">
-      <div class="wrap hash-catalog" data-studio-hash>
+      <div class="wrap hash-catalog" data-studio-hash data-hash-phase="loading" aria-busy="true">
         <div class="hash-board">
           <div>
             <p class="kicker">Общий баланс</p>
@@ -73,17 +73,26 @@
             <div><dt>Уровень</dt><dd data-hash-level>…</dd></div>
           </dl>
           <div class="hash-actions">
-            <button type="button" class="btn" data-hash-click>Начислить SH</button>
+            <button type="button" class="btn" data-hash-click disabled>Начислить SH</button>
           </div>
-          <p class="notice" data-hash-status hidden></p>
+          <p class="notice" data-hash-status role="status" aria-live="polite">Загружаем каталог.</p>
         </div>
         <div class="hash-upgrades">
           <div class="section-head">
             <p class="kicker">Улучшения</p>
             <h2>Что можно купить</h2>
-            <p>В серверной экономике сейчас одно улучшение. Список ниже строится по ответу сервера, без отдельных выдуманных позиций.</p>
+            <p>В серверной экономике сейчас одно улучшение. Стоимость, баланс и доступность покупки приходят с сервера вместе с карточкой.</p>
           </div>
-          <div data-hash-upgrades></div>
+          <p class="notice" data-hash-upgrade-status role="status" aria-live="polite">Загружаем условия покупки.</p>
+          <div data-hash-upgrades>
+            <article class="hash-upgrade" data-affordable="no">
+              <p class="kicker">Улучшение</p>
+              <p>Условия покупки появятся после ответа сервера.</p>
+            </article>
+          </div>
+          <div class="hash-actions">
+            <button type="button" class="btn" data-hash-refresh hidden>Обновить каталог</button>
+          </div>
         </div>
       </div>
     </section>
@@ -127,6 +136,6 @@
     </div>
   </footer>
   <script src="/js/site.js?v=5"></script>
-  <script src="/js/studio-hash.js?v=3"></script>
+  <script src="/js/studio-hash.js?v=4"></script>
 </body>
 </html>

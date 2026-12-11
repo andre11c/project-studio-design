@@ -74,31 +74,41 @@ async function globalTotal(env) {
   };
 }
 
+export function upgradeView(level, balance) {
+  const safeLevel = Number.isInteger(level) && level >= 0 ? level : 0;
+  const amount = Number.isFinite(Number(balance)) ? Math.trunc(Number(balance)) : 0;
+  const cost = upgradeCost(safeLevel);
+  const shortfall = cost == null ? null : Math.max(0, cost - amount);
+  return {
+    id: "click-power",
+    title: "Мощность клика",
+    effect: "Каждый купленный уровень добавляет 1 SH к следующему клику.",
+    level: safeLevel,
+    clickPower: clickPower(safeLevel),
+    nextClickPower: cost == null ? null : clickPower(safeLevel + 1),
+    cost,
+    balance: amount,
+    affordable: cost != null && amount >= cost,
+    shortfall
+  };
+}
+
 function publicState(player, globals) {
   const level = Number(player.level || 0);
+  const balance = Number(player.balance || 0);
   const next = upgradeCost(level);
   return {
     ok: true,
     unit: STUDIO_HASH.unit,
     disclaimer: STUDIO_HASH.disclaimer,
-    balance: Number(player.balance || 0),
+    balance,
     totalEarned: Number(player.total_earned || 0),
     level,
     clickPower: clickPower(level),
     upgradeCost: next,
     globalBalance: globals.total,
     players: globals.players,
-    upgrades: [
-      {
-        id: "click-power",
-        title: "Мощность клика",
-        effect: "Каждый купленный уровень добавляет 1 SH к следующему клику.",
-        level,
-        clickPower: clickPower(level),
-        nextClickPower: next == null ? null : clickPower(level + 1),
-        cost: next
-      }
-    ]
+    upgrades: [upgradeView(level, balance)]
   };
 }
 

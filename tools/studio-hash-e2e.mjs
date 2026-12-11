@@ -40,6 +40,17 @@ const first = await req("/api/studio-hash");
 const cookie = hashCookie(first);
 check("state", first.status === 200 && first.json?.ok && cookie, JSON.stringify(first.json));
 check("disclaimer", String(first.json?.disclaimer || "").includes("не криптовалюта"));
+const offer = first.json?.upgrades?.[0];
+check(
+  "upgrade offer",
+  offer?.id === "click-power"
+    && offer.cost === first.json.upgradeCost
+    && offer.balance === first.json.balance
+    && offer.clickPower === first.json.clickPower
+    && offer.affordable === (offer.cost != null && first.json.balance >= offer.cost)
+    && (offer.cost == null ? offer.shortfall == null : offer.shortfall === Math.max(0, offer.cost - first.json.balance)),
+  JSON.stringify(offer)
+);
 const startBalance = Number(first.json?.balance || 0);
 const startGlobal = Number(first.json?.globalBalance || 0);
 const startLevel = Number(first.json?.level || 0);
@@ -104,7 +115,7 @@ if (!homeHtml.includes("data-studio-hash-total")) {
 
 const page = await fetch(`${base}/studio-hash/`);
 const pageHtml = await page.text();
-check("page", page.status === 200 && pageHtml.includes("data-studio-hash") && pageHtml.includes("Balance of Independence"));
+check("page", page.status === 200 && pageHtml.includes("data-studio-hash") && pageHtml.includes("data-hash-phase") && pageHtml.includes("Balance of Independence"));
 const refreshed = await fetch(`${base}/?hash=${Date.now()}`);
 const refreshedHtml = await refreshed.text();
 check("home block", refreshedHtml.includes("data-studio-hash-total") && refreshedHtml.includes("/studio-hash/"));

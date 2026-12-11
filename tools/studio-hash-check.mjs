@@ -1,10 +1,16 @@
-import { clickPower, upgradeCost, STUDIO_HASH } from "../functions/lib/studio-hash.js";
+import { clickPower, upgradeCost, upgradeView, STUDIO_HASH } from "../functions/lib/studio-hash.js";
 
 const errors = [];
 if (clickPower(0) !== 1) errors.push("power 0");
 if (clickPower(4) !== 5) errors.push("power 4");
 if (upgradeCost(0) !== 100) errors.push(`cost 0 = ${upgradeCost(0)}`);
 if (upgradeCost(1) !== Math.round(100 * 1.65)) errors.push(`cost 1 = ${upgradeCost(1)}`);
+const poor = upgradeView(0, 3);
+if (poor.cost !== 100 || poor.shortfall !== 97 || poor.affordable !== false || poor.clickPower !== 1 || poor.nextClickPower !== 2 || poor.balance !== 3) {
+  errors.push(`poor view ${JSON.stringify(poor)}`);
+}
+const ready = upgradeView(0, 100);
+if (ready.affordable !== true || ready.shortfall !== 0 || ready.nextClickPower !== 2) errors.push(`ready view ${JSON.stringify(ready)}`);
 
 let previous = 0;
 let clicks = 0;
