@@ -26,6 +26,18 @@
 
   applyTheme(currentTheme());
 
+  var hashTotal = document.querySelector("[data-studio-hash-total]");
+  if (hashTotal) {
+    fetch("/api/studio-hash", { credentials: "same-origin" }).then(function (response) {
+      return response.json();
+    }).then(function (body) {
+      if (!body || typeof body.globalBalance !== "number") return;
+      hashTotal.textContent = new Intl.NumberFormat("ru-RU").format(body.globalBalance) + " SH";
+    }).catch(function () {
+      hashTotal.textContent = "Баланс временно недоступен";
+    });
+  }
+
   if (toggle) {
     toggle.addEventListener("click", function () {
       var next = currentTheme() === "dark" ? "light" : "dark";

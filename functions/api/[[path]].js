@@ -19,6 +19,7 @@ import { createComment, deleteComment, deleteCommentsForPublication, listComment
 import { getSiteViewStats, recordSiteView } from "../lib/views.js";
 import { readJsonLimited } from "../lib/guards.js";
 import { resolveApiRoute } from "../lib/api-route.js";
+import { handleStudioHash } from "../lib/studio-hash.js";
 
 function json(body, status = 200) {
   return Response.json(body, { status, headers: { "cache-control": "no-store" } });
@@ -73,6 +74,10 @@ export async function onRequest(context) {
       }
     }
     return json(result);
+  }
+
+  if (resource === "studio-hash" && (method === "GET" || method === "POST")) {
+    return handleStudioHash(request, env, id);
   }
 
   if (method === "POST" && resource === "views") {

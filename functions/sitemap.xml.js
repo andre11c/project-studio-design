@@ -10,6 +10,7 @@ const staticPaths = [
   "/directions/education/",
   "/products/",
   "/publications/",
+  "/studio-hash/",
   "/media/",
   "/contacts/"
 ];

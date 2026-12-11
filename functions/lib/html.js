@@ -70,6 +70,7 @@ export function homeMain(state) {
     </div>
     <figure class="field" aria-hidden="true"><svg viewBox="0 0 640 520" xmlns="http://www.w3.org/2000/svg"><rect x="48" y="48" width="250" height="250" fill="none" stroke="currentColor" stroke-width="2"/><rect x="48" y="336" width="168" height="18" fill="currentColor"/><circle cx="470" cy="210" r="92" fill="var(--accent)"/><circle cx="470" cy="210" r="128" fill="none" stroke="var(--accent)" stroke-width="1.5"/><text x="48" y="36" fill="var(--muted)" font-size="13">FIELD / 01</text><text x="430" y="36" fill="var(--muted)" font-size="13">PSD</text><text x="48" y="500" fill="var(--muted)" font-size="13">DESIGN · TECHNOLOGY · KNOWLEDGE</text></svg></figure>
   </section>
+  <section class="block"><div class="wrap hash-compact"><p class="kicker">Studio Hash</p><h2>Balance of Independence</h2><p class="hash-figure" data-studio-hash-total>…</p><p>Общий игровой баланс проекта. SH не является деньгами или криптовалютой.</p><p><a class="text-link" href="/studio-hash/">Открыть Studio Hash</a></p></div></section>
   <section class="block band"><div class="wrap"><div class="section-head"><p class="kicker">01 — Концепция</p><h2>${escapeHtml(page.conceptTitle)}</h2></div>
     <div class="stack">${page.concept.map((paragraph) => {
       const prefix = "Рядом работает сайт Studio Design.";

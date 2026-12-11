@@ -318,5 +318,8 @@ export function isPublicAuthApi(path, method) {
   return (normalizedPath === "/api/login" && normalizedMethod === "POST")
     || (normalizedPath === "/api/logout" && normalizedMethod === "POST")
     || (normalizedPath === "/api/views" && normalizedMethod === "POST")
-    || (normalizedPath === "/api/comments" && (normalizedMethod === "GET" || normalizedMethod === "POST"));
+    || (normalizedPath === "/api/comments" && (normalizedMethod === "GET" || normalizedMethod === "POST"))
+    || (normalizedPath === "/api/studio-hash" && normalizedMethod === "GET")
+    || (normalizedPath === "/api/studio-hash/click" && normalizedMethod === "POST")
+    || (normalizedPath === "/api/studio-hash/upgrade" && normalizedMethod === "POST");
 }
