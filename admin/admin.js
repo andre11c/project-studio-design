@@ -231,7 +231,10 @@
     if (tab === "publications") return renderPublications();
     if (tab === "categories") return renderCategories();
     if (tab === "stats") return renderStats();
-    if (tab === "comments") return renderComments();
+    if (tab === "comments") {
+      renderComments().catch(showError);
+      return;
+    }
     if (tab === "media") return renderMedia();
   }
 
@@ -855,7 +858,7 @@
 
   function renderComments() {
     panel.innerHTML = '<p class="notice">Комментарии сайта проходят модерацию перед публикацией. Регистрация пользователей не требуется.</p>';
-    api("/api/comments?status=pending").then(function (result) {
+    return api("/api/comments?status=pending").then(function (result) {
       var rows = (result.comments || []).map(function (item) {
         var pub = publicationLabel(item.publication_id);
         var pubMeta = pub.href
@@ -905,7 +908,7 @@
           }).catch(showError);
         });
       });
-    }).catch(showError);
+    });
   }
 
   function renderMedia() {
