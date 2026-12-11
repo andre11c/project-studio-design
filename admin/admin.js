@@ -531,16 +531,22 @@
     document.querySelector("#preview").addEventListener("click", function () {
       var body = currentPublication("draft");
       api("/api/publications/preview/preview", { method: "POST", json: body }).then(function (html) {
-        var existing = panel.querySelector("iframe[title='Предпросмотр']");
+        var existing = panel.querySelector("[data-preview-panel]");
         if (existing) existing.remove();
+        var box = document.createElement("section");
+        box.className = "preview-panel";
+        box.setAttribute("data-preview-panel", "1");
+        box.innerHTML = '<div class="preview-panel__head"><h2>Предпросмотр</h2><button type="button" data-preview-close>Закрыть</button></div>';
         var frame = document.createElement("iframe");
-        frame.title = "Предпросмотр";
+        frame.title = "Предпросмотр публикации";
         frame.sandbox = "allow-same-origin";
         frame.srcdoc = html;
-        frame.style.width = "100%";
-        frame.style.minHeight = "480px";
-        frame.style.border = "1px solid var(--line)";
-        panel.appendChild(frame);
+        box.appendChild(frame);
+        panel.appendChild(box);
+        box.querySelector("[data-preview-close]").addEventListener("click", function () {
+          box.remove();
+        });
+        box.scrollIntoView({ behavior: "smooth", block: "start" });
       }).catch(showError);
     });
     panel.querySelectorAll("[data-block]").forEach(function (button) {
@@ -634,6 +640,7 @@
     });
     panel.querySelectorAll("[data-delete]").forEach(function (button) {
       button.addEventListener("click", function () {
+        if (!window.confirm("Удалить публикацию безвозвратно?")) return;
         api("/api/publications/" + button.getAttribute("data-delete"), { method: "DELETE" }).then(function () {
           return reload().then(function () { showSuccess("Публикация удалена."); });
         }).catch(showError);
@@ -658,17 +665,24 @@
         event.preventDefault();
         var data = read(form);
         data.id = form.getAttribute("data-id");
-        api("/api/categories", { method: "POST", json: data }).then(reload).catch(showError);
+        api("/api/categories", { method: "POST", json: data }).then(function () {
+          return reload().then(function () { showSuccess("Категория сохранена."); });
+        }).catch(showError);
       });
     });
     panel.querySelectorAll("[data-delete]").forEach(function (button) {
       button.addEventListener("click", function () {
-        api("/api/categories/" + button.getAttribute("data-delete"), { method: "DELETE" }).then(reload).catch(showError);
+        if (!window.confirm("Удалить категорию?")) return;
+        api("/api/categories/" + button.getAttribute("data-delete"), { method: "DELETE" }).then(function () {
+          return reload().then(function () { showSuccess("Категория удалена."); });
+        }).catch(showError);
       });
     });
     document.querySelector("#new-category").addEventListener("submit", function (event) {
       event.preventDefault();
-      api("/api/categories", { method: "POST", json: read(event.currentTarget) }).then(reload).catch(showError);
+      api("/api/categories", { method: "POST", json: read(event.currentTarget) }).then(function () {
+        return reload().then(function () { showSuccess("Категория добавлена."); });
+      }).catch(showError);
     });
   }
 
