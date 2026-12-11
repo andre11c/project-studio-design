@@ -20,6 +20,7 @@ const {
 const {
   isBotUserAgent,
   normalizeViewPath,
+  isAllowedViewPath,
   utcDay,
   recordSiteView,
   getSiteViewStats
@@ -31,17 +32,20 @@ const {
   listSources,
   importFromUrl
 } = await import("../functions/lib/sources.js");
+const { readJsonLimited } = await import("../functions/lib/guards.js");
 
 const failures = [];
 function check(name, value) {
   if (!value) failures.push(name);
 }
 
-check("bot ua", isBotUserAgent("Googlebot/2.1") && isBotUserAgent("curl/8.0"));
+check("bot ua", isBotUserAgent("Googlebot/2.1") && isBotUserAgent("curl/8.0") && isBotUserAgent("HeadlessChrome"));
 check("human ua", !isBotUserAgent("Mozilla/5.0 Safari"));
 check("path normalize", normalizeViewPath("/publications/demo/") === "/publications/demo/");
 check("path rejects admin", normalizeViewPath("/admin/") === "");
 check("path rejects api", normalizeViewPath("/api/views") === "");
+check("allowed publication path", isAllowedViewPath("/publications/demo/"));
+check("reject invented path", !isAllowedViewPath("/hack/pwn/"));
 check("utc day shape", /^\d{4}-\d{2}-\d{2}$/.test(utcDay()));
 
 check("detect telegram", detectSource(new URL("https://t.me/channel/12")) === "telegram");
@@ -82,12 +86,27 @@ check("comment xss name", validateCommentInput({
   authorName: "<script>",
   body: "Нормальный текст"
 }).error);
+check("comment spam urls", validateCommentInput({
+  publicationId: "11111111-1111-1111-1111-111111111111",
+  authorName: "Имя",
+  body: "Смотри https://a.test и https://b.test и https://c.test сразу"
+}).error);
+
+const oversized = await readJsonLimited(new Request("https://example.test/api/views", {
+  method: "POST",
+  headers: { "content-length": "99999", "content-type": "application/json" },
+  body: "{}"
+}), 4096);
+check("json size rejected by content-length", oversized.status === 413);
 
 function memoryDb(seed = {}) {
   const tables = {
     site_views_daily: [...(seed.site_views_daily || [])],
     site_view_dedup: [...(seed.site_view_dedup || [])],
-    comments: [...(seed.comments || [])]
+    site_view_budget: [...(seed.site_view_budget || [])],
+    comments: [...(seed.comments || [])],
+    comment_rate: [...(seed.comment_rate || [])],
+    records: [...(seed.records || [])]
   };
 
   function prepare(sql) {
@@ -97,18 +116,20 @@ function memoryDb(seed = {}) {
         const bound = args;
         return {
           async first() {
-            if (/FROM site_view_dedup WHERE dedup_key/.test(text)) {
-              return tables.site_view_dedup.find((row) => row.dedup_key === bound[0]) || null;
+            if (/FROM site_view_budget WHERE visitor_hash/.test(text)) {
+              return tables.site_view_budget.find((row) => row.visitor_hash === bound[0] && row.day === bound[1]) || null;
             }
-            if (/COUNT\(\*\) AS n FROM comments/.test(text)) {
-              const n = tables.comments.filter((row) => row.ip_hash === bound[0] && row.created_at >= bound[1]).length;
-              return { n };
+            if (/FROM records WHERE id/.test(text)) {
+              return tables.records.find((row) => row.id === bound[0] && row.kind === "publication") || null;
+            }
+            if (/FROM comments WHERE id = \?/.test(text) && !/DELETE/.test(text)) {
+              return tables.comments.find((row) => row.id === bound[0]) || null;
             }
             return null;
           },
           async all() {
             if (/FROM site_views_daily/.test(text)) {
-              let rows = tables.site_views_daily.filter((row) => row.day >= bound[bound.length - 1] || bound.length === 1);
+              let rows = tables.site_views_daily.filter((row) => row.day >= bound[bound.length - 1]);
               if (/path = \?/.test(text)) rows = rows.filter((row) => row.path === bound[0]);
               return { results: rows };
             }
@@ -128,26 +149,57 @@ function memoryDb(seed = {}) {
             return { results: [] };
           },
           async run() {
-            if (/INSERT INTO site_view_dedup/.test(text)) {
-              tables.site_view_dedup.push({
-                dedup_key: bound[0],
-                path: bound[1],
-                day: bound[2],
-                seen_at: bound[3]
-              });
-              return { success: true };
+            if (/INSERT OR IGNORE INTO site_view_budget/.test(text)) {
+              const exists = tables.site_view_budget.some((row) => row.visitor_hash === bound[0] && row.day === bound[1]);
+              if (!exists) tables.site_view_budget.push({ visitor_hash: bound[0], day: bound[1], counted: 0 });
+              return { success: true, meta: { changes: exists ? 0 : 1 } };
+            }
+            if (/INSERT OR IGNORE INTO site_view_dedup/.test(text)) {
+              const exists = tables.site_view_dedup.some((row) => row.dedup_key === bound[0]);
+              if (!exists) {
+                tables.site_view_dedup.push({
+                  dedup_key: bound[0],
+                  path: bound[1],
+                  day: bound[2],
+                  seen_at: bound[3]
+                });
+                return { success: true, meta: { changes: 1 } };
+              }
+              return { success: true, meta: { changes: 0 } };
             }
             if (/INSERT INTO site_views_daily/.test(text)) {
               const existing = tables.site_views_daily.find((row) => row.path === bound[0] && row.day === bound[1]);
               if (existing) existing.views += 1;
               else tables.site_views_daily.push({ path: bound[0], day: bound[1], views: 1 });
-              return { success: true };
+              return { success: true, meta: { changes: 1 } };
             }
-            if (/DELETE FROM site_view_dedup/.test(text)) {
-              for (let i = tables.site_view_dedup.length - 1; i >= 0; i -= 1) {
-                if (tables.site_view_dedup[i].day < bound[0]) tables.site_view_dedup.splice(i, 1);
+            if (/UPDATE site_view_budget SET counted/.test(text)) {
+              const row = tables.site_view_budget.find((item) => item.visitor_hash === bound[0] && item.day === bound[1]);
+              if (row && row.counted < bound[2]) {
+                row.counted += 1;
+                return { success: true, meta: { changes: 1 } };
               }
-              return { success: true };
+              return { success: true, meta: { changes: 0 } };
+            }
+            if (/DELETE FROM site_view_dedup/.test(text) || /DELETE FROM site_view_budget/.test(text)) {
+              const table = /dedup/.test(text) ? tables.site_view_dedup : tables.site_view_budget;
+              for (let i = table.length - 1; i >= 0; i -= 1) {
+                if (table[i].day < bound[0]) table.splice(i, 1);
+              }
+              return { success: true, meta: { changes: 1 } };
+            }
+            if (/INSERT OR IGNORE INTO comment_rate/.test(text)) {
+              const exists = tables.comment_rate.some((row) => row.visitor_hash === bound[0] && row.window_start === bound[1]);
+              if (!exists) tables.comment_rate.push({ visitor_hash: bound[0], window_start: bound[1], count: 0 });
+              return { success: true, meta: { changes: exists ? 0 : 1 } };
+            }
+            if (/UPDATE comment_rate SET count/.test(text)) {
+              const row = tables.comment_rate.find((item) => item.visitor_hash === bound[0] && item.window_start === bound[1]);
+              if (row && row.count < bound[2]) {
+                row.count += 1;
+                return { success: true, meta: { changes: 1 } };
+              }
+              return { success: true, meta: { changes: 0 } };
             }
             if (/INSERT INTO comments/.test(text)) {
               tables.comments.push({
@@ -160,27 +212,39 @@ function memoryDb(seed = {}) {
                 ip_hash: bound[5],
                 parent_id: bound[6]
               });
-              return { success: true };
+              return { success: true, meta: { changes: 1 } };
             }
             if (/UPDATE comments SET status/.test(text)) {
               const row = tables.comments.find((item) => item.id === bound[1]);
-              if (row) row.status = bound[0];
-              return { success: true };
+              if (row) {
+                row.status = bound[0];
+                return { success: true, meta: { changes: 1 } };
+              }
+              return { success: true, meta: { changes: 0 } };
             }
             if (/DELETE FROM comments WHERE id/.test(text)) {
               const index = tables.comments.findIndex((item) => item.id === bound[0]);
-              if (index >= 0) tables.comments.splice(index, 1);
-              return { success: true };
+              if (index >= 0) {
+                tables.comments.splice(index, 1);
+                return { success: true, meta: { changes: 1 } };
+              }
+              return { success: true, meta: { changes: 0 } };
             }
-            return { success: true };
+            return { success: true, meta: { changes: 0 } };
           }
         };
       }
     };
   }
 
-  return { DB: { prepare }, _tables: tables };
+  return { DB: { prepare }, _tables: tables, ADMIN_PASSWORD_SALT: "test-salt" };
 }
+
+check("views without db", (await recordSiteView(
+  new Request("https://example.test/api/views", { method: "POST", headers: { "user-agent": "Mozilla/5.0", "cf-connecting-ip": "1.1.1.1" } }),
+  {},
+  "/about/"
+)).status === 503);
 
 const viewReq = new Request("https://example.test/api/views", {
   method: "POST",
@@ -192,6 +256,16 @@ const second = await recordSiteView(viewReq, db, "/publications/demo/");
 check("view counted once", first.ok && first.counted === true);
 check("view deduped", second.ok && second.counted === false && second.reason === "duplicate");
 
+const uaRotate = new Request("https://example.test/api/views", {
+  method: "POST",
+  headers: { "user-agent": "Mozilla/5.0 Different-UA", "cf-connecting-ip": "203.0.113.10" }
+});
+const rotated = await recordSiteView(uaRotate, db, "/publications/demo/");
+check("ua rotate does not inflate same path", rotated.ok && rotated.counted === false && rotated.reason === "duplicate");
+
+const invented = await recordSiteView(viewReq, db, "/not-a-real-section/");
+check("invented path rejected", !invented.ok && invented.status === 400);
+
 const botReq = new Request("https://example.test/api/views", {
   method: "POST",
   headers: { "user-agent": "Googlebot", "cf-connecting-ip": "203.0.113.11" }
@@ -199,34 +273,73 @@ const botReq = new Request("https://example.test/api/views", {
 const bot = await recordSiteView(botReq, db, "/about/");
 check("bot skipped", bot.ok && bot.counted === false && bot.reason === "bot");
 
+const noIp = await recordSiteView(new Request("https://example.test/api/views", {
+  method: "POST",
+  headers: { "user-agent": "Mozilla/5.0" }
+}), db, "/about/");
+check("missing ip not counted", noIp.ok && noIp.counted === false && noIp.reason === "no_ip");
+
 const stats = await getSiteViewStats(db, { days: 7 });
 check("stats total", stats.ok && stats.total === 1 && stats.metric === "site_views");
 
-const commentDb = memoryDb();
+const pubId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+const commentDb = memoryDb({
+  records: [{ id: pubId, kind: "publication", status: "published" }]
+});
 const commentReq = new Request("https://example.test/api/comments", {
   method: "POST",
   headers: { "cf-connecting-ip": "198.51.100.4", "user-agent": "Mozilla/5.0" }
 });
+const missingPub = await createComment(commentReq, memoryDb({ records: [] }), {
+  publicationId: pubId,
+  authorName: "Читатель",
+  body: "Интересный материал, спасибо."
+});
+check("comment requires publication", !missingPub.ok && missingPub.status === 404);
+
 const created = await createComment(commentReq, commentDb, {
-  publicationId: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+  publicationId: pubId,
   authorName: "Читатель",
   body: "Интересный материал, спасибо."
 });
 check("comment created pending", created.ok && created.comment.status === "pending");
 const listedPublic = await listComments(commentDb, {
-  publicationId: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+  publicationId: pubId,
   status: "approved"
 });
 check("pending hidden from public", listedPublic.ok && listedPublic.comments.length === 0);
 const approved = await moderateComment(commentDb, created.comment.id, "approved");
 check("comment approved", approved.ok && approved.status === "approved");
 const listedAfter = await listComments(commentDb, {
-  publicationId: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+  publicationId: pubId,
   status: "approved"
 });
 check("approved visible", listedAfter.ok && listedAfter.comments.length === 1);
+const missingMod = await moderateComment(commentDb, "00000000-0000-0000-0000-000000000000", "approved");
+check("moderate missing 404", !missingMod.ok && missingMod.status === 404);
 const removed = await deleteComment(commentDb, created.comment.id);
 check("comment deleted", removed.ok);
+const removedAgain = await deleteComment(commentDb, created.comment.id);
+check("delete missing 404", !removedAgain.ok && removedAgain.status === 404);
+
+const rateDb = memoryDb({
+  records: [{ id: pubId, kind: "publication", status: "published" }]
+});
+const rateReq = new Request("https://example.test/api/comments", {
+  method: "POST",
+  headers: { "cf-connecting-ip": "198.51.100.9", "user-agent": "Mozilla/5.0" }
+});
+let rateHits = 0;
+for (let i = 0; i < 4; i += 1) {
+  const result = await createComment(rateReq, rateDb, {
+    publicationId: pubId,
+    authorName: "Читатель",
+    body: `Сообщение номер ${i + 1} для проверки лимита.`
+  });
+  if (result.ok) rateHits += 1;
+  else check(`rate limit status ${i}`, result.status === 429);
+}
+check("comment rate max three", rateHits === 3);
 
 if (failures.length) {
   console.error(failures.join("\n"));

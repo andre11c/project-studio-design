@@ -291,7 +291,8 @@ export async function login(request, env) {
   } catch (error) {
     const message = error && typeof error.message === "string" ? error.message.slice(0, 160) : "unknown";
     logAuthDiag({ psd_auth: "auth_runtime", stage, message });
-    return json({ error: "Вход временно недоступен.", code: "auth_runtime", stage }, 503);
+    // Keep stage in server logs only — do not leak internal failure stages to clients.
+    return json({ error: "Вход временно недоступен.", code: "auth_runtime" }, 503);
   }
 }
 

@@ -15,8 +15,9 @@ import { applyShell } from "../lib/shell.js";
 import { SYSTEM_PAGES } from "../lib/defaults.js";
 import { login, logout } from "../lib/access.js";
 import { importFromUrl, listSources } from "../lib/sources.js";
-import { createComment, deleteComment, listComments, moderateComment } from "../lib/comments.js";
+import { createComment, deleteComment, deleteCommentsForPublication, listComments, moderateComment } from "../lib/comments.js";
 import { getSiteViewStats, recordSiteView } from "../lib/views.js";
+import { readJsonLimited } from "../lib/guards.js";
 
 function json(body, status = 200) {
   return Response.json(body, { status, headers: { "cache-control": "no-store" } });
@@ -46,7 +47,9 @@ export async function onRequest(context) {
   if (method === "GET" && resource === "sources") return json({ sources: listSources(env) });
 
   if (method === "POST" && resource === "import") {
-    const body = await request.json().catch(() => null);
+    const parsedBody = await readJsonLimited(request, 16384);
+    if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status || 400);
+    const body = parsedBody.value;
     const result = await importFromUrl(body?.url, env);
     if (result.error) return json(result, 400);
     if (env.DB && (result.sourceUrl || result.externalId)) {
@@ -72,7 +75,9 @@ export async function onRequest(context) {
   }
 
   if (method === "POST" && resource === "views") {
-    const body = await request.json().catch(() => null);
+    const parsedBody = await readJsonLimited(request, 4096);
+    if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status || 400);
+    const body = parsedBody.value;
     const result = await recordSiteView(request, env, body?.path || "");
     if (!result.ok) return json({ error: result.error }, result.status || 400);
     return json({ ok: true, counted: result.counted, reason: result.reason || null });
@@ -98,8 +103,9 @@ export async function onRequest(context) {
   }
 
   if (method === "POST" && resource === "comments" && !id) {
-    const body = await request.json().catch(() => null);
-    const result = await createComment(request, env, body);
+    const parsedBody = await readJsonLimited(request, 8192);
+    if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status || 400);
+    const result = await createComment(request, env, parsedBody.value);
     if (!result.ok) return json({ error: result.error }, result.status || 400);
     return json({ ok: true, comment: result.comment, message: result.message }, result.status || 201);
   }
@@ -119,8 +125,9 @@ export async function onRequest(context) {
   }
 
   if (method === "POST" && resource === "comments" && id && action === "status") {
-    const body = await request.json().catch(() => null);
-    const result = await moderateComment(env, id, body?.status);
+    const parsedBody = await readJsonLimited(request, 4096);
+    if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status || 400);
+    const result = await moderateComment(env, id, parsedBody.value?.status);
     if (!result.ok) return json({ error: result.error }, result.status || 400);
     return json(result);
   }
@@ -266,7 +273,9 @@ export async function onRequest(context) {
   }
 
   if (method === "POST" && resource === "publications" && id && action === "preview") {
-    const body = await request.json().catch(() => null);
+    const parsedBody = await readJsonLimited(request, 100000);
+    if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status || 400);
+    const body = parsedBody.value;
     const record = publicationFrom({ ...body, status: "draft" }, id || "preview");
     if (record.error) return json({ error: record.error }, 400);
     const previewState = { ...state, publications: state.publications };
@@ -276,13 +285,15 @@ export async function onRequest(context) {
       shell: "/publications/",
       title: `${record.body.title} — предпросмотр`,
       description: record.body.summary,
-      main: articleMain(previewState, record.body),
+      // Preview must not expose live comment posting for draft/fake ids.
+      main: articleMain(previewState, { ...record.body, id: "" }),
       current: "/publications/"
     }).replace("</head>", '<meta name="robots" content="noindex"></head>');
     return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
   }
 
   if (method === "DELETE" && resource === "publications" && id) {
+    await deleteCommentsForPublication(env, id);
     await deleteRecord(env, id);
     await rebuild(env, request);
     return json({ ok: true });

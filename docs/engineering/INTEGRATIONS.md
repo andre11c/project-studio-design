@@ -37,17 +37,20 @@
 
 ## Site views (internal)
 
-- Tables: `site_views_daily`, `site_view_dedup` in `schema/d1-engagement.sql`.
-- API: `POST /api/views` (public, CSRF marker), `GET /api/stats` (admin).
-- Dedup: hash(path|day|ip|ua); bot UA filter; excludes `/admin` and `/api`.
+- Tables: `site_views_daily`, `site_view_dedup`, `site_view_budget` in `schema/d1-engagement.sql`.
+- API: `POST /api/views` (public, CSRF marker + body size limit), `GET /api/stats` (admin).
+- Dedup: peppered hash(path|day|visitor); **no raw IP storage**; no client UA in key.
+- Path allowlist matching public site map; daily per-visitor counted budget; bot UA filter.
 - Explicitly **not** merged with VC.ru / Telegram / VK external view counts.
+- Apply guide: `docs/engineering/D1-ENGAGEMENT-MIGRATION.md`.
 
 ## Comments (site)
 
-- Table: `comments` in `schema/d1-engagement.sql`.
-- Public: list approved by `publicationId`; create as `pending` (honeypot, rate limit, XSS-safe storage/render).
-- Admin: pending queue, approve/reject/delete.
-- Registration: **not required** — moderation + rate limits are enough for current volume.
+- Tables: `comments`, `comment_rate` in `schema/d1-engagement.sql`.
+- Public: list approved by `publicationId`; create as `pending` only for published publications.
+- Controls: honeypot (insufficient alone), atomic rate window, URL/spam heuristics, CSRF, body size limit, XSS-safe render.
+- Admin: pending queue, approve/reject/delete (404 if missing); cascade delete when publication removed.
+- Registration: **not required** — moderation + rate limits for current volume; CAPTCHA optional later.
 - External platform comments: only if official API access exists later; not implemented as scrapers.
 
 ## Secrets (do not commit)

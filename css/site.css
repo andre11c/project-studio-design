@@ -851,6 +851,56 @@ button {
   background: var(--line);
 }
 
+[data-comments] .editor {
+  display: grid;
+  gap: 0.9rem;
+  margin-top: 1.25rem;
+  max-width: 40rem;
+}
+
+[data-comments] .editor label {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.95rem;
+}
+
+[data-comments] .editor input,
+[data-comments] .editor textarea {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+}
+
+[data-comments] .admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+[data-comments] .admin-actions button {
+  min-height: 2.75rem;
+  padding: 0.65rem 1rem;
+  border: 1px solid var(--line);
+  background: var(--ink);
+  color: var(--bg);
+  font: inherit;
+  cursor: pointer;
+}
+
+[data-comments] .notice,
+[data-comments] .error {
+  margin: 0.75rem 0 0;
+}
+
+[data-comments] .error {
+  color: #a11;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

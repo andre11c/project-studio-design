@@ -21,9 +21,11 @@
 ## Engagement data (site-only)
 
 - `site_views_daily` — path × UTC day counters.
-- `site_view_dedup` — short-lived IP/UA/path/day hashes.
-- `comments` — pending/approved/rejected; public sees approved only.
+- `site_view_dedup` / `site_view_budget` — short-lived peppered visitor hashes (no raw IP).
+- `comments` / `comment_rate` — pending/approved/rejected + rate windows; public sees approved only.
+- Public JSON mutations use `readJsonLimited`.
 - Never merge these counters with VC.ru / Telegram / VK external metrics.
+- Migration guide: `docs/engineering/D1-ENGAGEMENT-MIGRATION.md`.
 
 ## Auth notes
 

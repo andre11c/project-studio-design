@@ -41,6 +41,25 @@ export function sameOriginMutation(request) {
   return origin === new URL(request.url).origin;
 }
 
+/** Reject oversized JSON bodies before parse (public endpoints especially). */
+export async function readJsonLimited(request, maxBytes = 16384) {
+  const lengthHeader = request.headers.get("content-length");
+  if (lengthHeader && Number(lengthHeader) > maxBytes) {
+    return { error: "Слишком большой запрос.", status: 413 };
+  }
+  const buffer = await request.arrayBuffer();
+  if (buffer.byteLength > maxBytes) {
+    return { error: "Слишком большой запрос.", status: 413 };
+  }
+  if (!buffer.byteLength) return { value: null };
+  try {
+    const text = new TextDecoder().decode(buffer);
+    return { value: JSON.parse(text) };
+  } catch {
+    return { error: "Некорректный JSON.", status: 400 };
+  }
+}
+
 function cleanText(value, max) {
   return String(value ?? "").replace(/\u0000/g, "").trim().slice(0, max);
 }

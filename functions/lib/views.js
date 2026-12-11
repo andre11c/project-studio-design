@@ -1,7 +1,8 @@
 import { clientIp } from "./access.js";
 import { sha256Hex } from "./crypto.js";
 
-const BOT_UA = /bot|spider|crawl|slurp|facebookexternalhit|preview|wget|curl|python-requests|httpclient|monitoring|uptime/i;
+const BOT_UA = /bot|spider|crawl|slurp|facebookexternalhit|preview|wget|curl|python-requests|httpclient|monitoring|uptime|headless|phantom|selenium|scrapy/i;
+const MAX_VIEWS_PER_VISITOR_DAY = 40;
 
 export function isBotUserAgent(value) {
   return BOT_UA.test(String(value || ""));
@@ -20,42 +21,78 @@ export function normalizeViewPath(pathname) {
   return path;
 }
 
+/** Only count paths that match the public site map (blocks invented slug flooding). */
+export function isAllowedViewPath(path) {
+  if (path === "/") return true;
+  if (/^\/(about|products|media|contacts)\/$/.test(path)) return true;
+  if (/^\/directions(\/[a-z0-9-]+)?\/$/i.test(path)) return true;
+  if (/^\/publications(\/[a-z0-9-]+)?\/$/i.test(path)) return true;
+  return false;
+}
+
+function viewPepper(env) {
+  return String(env?.VIEW_DEDUP_PEPPER || env?.ADMIN_PASSWORD_SALT || "psd-views-dev").slice(0, 128);
+}
+
+export async function visitorDayHash(request, env, day) {
+  const ip = clientIp(request);
+  if (!ip || ip === "unknown") return "";
+  // Daily salt rotates the stored identifier so multi-day linkage is harder.
+  return sha256Hex(`view|${day}|${ip}|${viewPepper(env)}`);
+}
+
 export async function recordSiteView(request, env, pathInput) {
   if (!env?.DB) return { ok: false, status: 503, error: "База D1 ещё не подключена." };
   const path = normalizeViewPath(pathInput);
-  if (!path) return { ok: false, status: 400, error: "Некорректный путь." };
+  if (!path || !isAllowedViewPath(path)) return { ok: false, status: 400, error: "Некорректный путь." };
   if (request.method.toUpperCase() !== "POST") return { ok: false, status: 405, error: "Нужен POST." };
   if (isBotUserAgent(request.headers.get("user-agent"))) return { ok: true, counted: false, reason: "bot" };
 
   const day = utcDay();
-  const ip = clientIp(request);
-  const ua = String(request.headers.get("user-agent") || "").slice(0, 120);
-  const dedupKey = await sha256Hex(`${path}|${day}|${ip}|${ua}`);
+  const visitorHash = await visitorDayHash(request, env, day);
+  if (!visitorHash) return { ok: true, counted: false, reason: "no_ip" };
+
+  // Dedup without raw UA (client-controlled) and without storing raw IP.
+  const dedupKey = await sha256Hex(`dedup|${path}|${day}|${visitorHash}`);
   const now = new Date().toISOString();
 
   try {
-    const existing = await env.DB.prepare("SELECT dedup_key FROM site_view_dedup WHERE dedup_key = ?")
-      .bind(dedupKey)
-      .first();
-    if (existing) return { ok: true, counted: false, reason: "duplicate" };
+    const budgetInsert = await env.DB.prepare(
+      "INSERT OR IGNORE INTO site_view_budget (visitor_hash, day, counted) VALUES (?, ?, 0)"
+    ).bind(visitorHash, day).run();
 
-    await env.DB.prepare(
-      "INSERT INTO site_view_dedup (dedup_key, path, day, seen_at) VALUES (?, ?, ?, ?)"
+    const budget = await env.DB.prepare(
+      "SELECT counted FROM site_view_budget WHERE visitor_hash = ? AND day = ?"
+    ).bind(visitorHash, day).first();
+    if (Number(budget?.counted || 0) >= MAX_VIEWS_PER_VISITOR_DAY) {
+      return { ok: true, counted: false, reason: "budget" };
+    }
+
+    const dedup = await env.DB.prepare(
+      "INSERT OR IGNORE INTO site_view_dedup (dedup_key, path, day, seen_at) VALUES (?, ?, ?, ?)"
     ).bind(dedupKey, path, day, now).run();
+    const inserted = Number(dedup?.meta?.changes || 0) > 0;
+    if (!inserted) return { ok: true, counted: false, reason: "duplicate" };
 
     await env.DB.prepare(
       `INSERT INTO site_views_daily (path, day, views) VALUES (?, ?, 1)
        ON CONFLICT(path, day) DO UPDATE SET views = site_views_daily.views + 1`
     ).bind(path, day).run();
 
-    // Best-effort cleanup of old dedup rows (ignore failures).
+    await env.DB.prepare(
+      "UPDATE site_view_budget SET counted = counted + 1 WHERE visitor_hash = ? AND day = ? AND counted < ?"
+    ).bind(visitorHash, day, MAX_VIEWS_PER_VISITOR_DAY).run();
+
     try {
       const cutoff = utcDay(Date.now() - 3 * 24 * 60 * 60 * 1000);
       await env.DB.prepare("DELETE FROM site_view_dedup WHERE day < ?").bind(cutoff).run();
+      await env.DB.prepare("DELETE FROM site_view_budget WHERE day < ?").bind(cutoff).run();
     } catch {
-      /* optional */
+      /* optional cleanup */
     }
 
+    // budgetInsert unused except ensuring row exists under races
+    void budgetInsert;
     return { ok: true, counted: true };
   } catch {
     return { ok: false, status: 503, error: "Не удалось записать просмотр. Проверьте таблицы engagement." };
@@ -70,6 +107,9 @@ export async function getSiteViewStats(env, { path = "", days = 30 } = {}) {
     let rows;
     if (path) {
       const normalized = normalizeViewPath(path);
+      if (!normalized || !isAllowedViewPath(normalized)) {
+        return { error: "Некорректный путь.", status: 400 };
+      }
       rows = (await env.DB.prepare(
         "SELECT path, day, views FROM site_views_daily WHERE path = ? AND day >= ? ORDER BY day ASC"
       ).bind(normalized, fromDay).all()).results || [];
@@ -93,7 +133,7 @@ export async function getSiteViewStats(env, { path = "", days = 30 } = {}) {
     return {
       ok: true,
       metric: "site_views",
-      note: "Только просмотры страниц Project Studio Design. Внешние просмотры VC.ru/Telegram/VK сюда не входят.",
+      note: "Только просмотры страниц Project Studio Design. Внешние просмотры VC.ru/Telegram/VK сюда не входят. Сырые IP не хранятся.",
       fromDay,
       total,
       popular,

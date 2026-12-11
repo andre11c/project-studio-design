@@ -508,7 +508,8 @@ try {
   runtimeParsedLog = null;
 }
 check("login auth_runtime on d1 throw", runtimeResponse.status === 503 && runtimeBody.code === "auth_runtime");
-check("runtime response includes stage without secrets", runtimeBody.stage === "auth_cleanup"
+check("runtime response hides stage keeps logs", runtimeBody.stage === undefined
+  && !Object.prototype.hasOwnProperty.call(runtimeBody, "stage")
   && runtimeBody.detail === undefined
   && !Object.prototype.hasOwnProperty.call(runtimeBody, "detail")
   && !runtimeText.includes(password)
