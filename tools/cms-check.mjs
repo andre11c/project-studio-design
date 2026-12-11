@@ -14,6 +14,7 @@ registerHooks({
 });
 
 const { baseline, publicationFrom, slugFromTitle } = await import("../functions/lib/content.js");
+const { importFromUrl, listSources } = await import("../functions/lib/sources.js");
 
 const failures = [];
 function check(name, value) {
@@ -72,6 +73,13 @@ check("publication rejects bad category", publicationFrom({
   slug: "ok-slug",
   category: "bad category!"
 }, "pub-2").error);
+
+const sources = listSources();
+check("sources catalog", sources.some((item) => item.id === "vc.ru" && item.status === "live") && sources.some((item) => item.id === "telegram" && item.status === "manual"));
+const telegramImport = await importFromUrl("https://t.me/examplechannel/1");
+check("telegram needs manual", telegramImport.needs_manual === true && !telegramImport.error && telegramImport.source === "telegram");
+const vkImport = await importFromUrl("https://vk.com/wall-1_1");
+check("vk needs manual", vkImport.needs_manual === true && !vkImport.error && vkImport.source === "vk");
 
 const request = new Request("https://example.test/api/pages/home", { method: "POST", headers: { Origin: "https://evil.test", "X-PSD-Request": "1" } });
 check("csrf rejected", sameOriginMutation(request) === false);

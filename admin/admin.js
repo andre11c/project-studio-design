@@ -211,7 +211,7 @@
       + '<div class="block-tools"><button type="button" data-block="heading">Подзаголовок</button><button type="button" data-block="paragraph">Абзац</button><button type="button" data-block="list">Список</button><button type="button" data-block="quote">Цитата</button><button type="button" data-block="link">Ссылка</button><button type="button" data-block="image">Изображение</button><button type="button" data-block="divider">Разделитель</button></div>'
       + blocks
       + '<div class="admin-actions"><button type="button" id="preview">Предпросмотр</button><button type="submit" data-status="draft">Черновик</button><button type="submit" data-status="published">Опубликовать</button></div></form>'
-      + '<h2>Импорт по ссылке</h2><form class="editor" id="importer">' + field("URL, сначала VC.ru", "", "url") + '<div class="admin-actions"><button type="submit">Получить метаданные</button></div></form>'
+      + '<h2>Импорт по ссылке</h2><p class="notice">VC.ru и обычные HTTPS-страницы — автоматически. Telegram и VK пока требуют ручного заполнения без токенов API.</p><form class="editor" id="importer">' + field("URL (VC.ru, Telegram, VK или другая HTTPS-страница)", "", "url") + '<div class="admin-actions"><button type="submit">Получить метаданные</button></div></form>'
       + state.publications.map(function (item) {
         var unpublish = item.status === "published" ? '<button type="button" data-unpublish="' + escapeAttr(item.id) + '">Снять с публикации</button>' : "";
         return '<article class="admin-card"><h3>' + escapeText(item.title) + '</h3><p class="status">' + escapeText(item.status) + '</p><div class="admin-actions"><button type="button" data-edit="' + escapeAttr(item.id) + '">Править</button>' + unpublish + '<button type="button" data-delete="' + escapeAttr(item.id) + '">Удалить</button></div></article>';
@@ -251,11 +251,15 @@
         draft.summary = result.summary || draft.summary;
         draft.date = result.date || draft.date;
         draft.author = result.author || "";
-        draft.sourceName = result.sourceName || "";
+        draft.sourceName = result.sourceName || result.source || "";
         draft.sourceUrl = result.sourceUrl || "";
         draft.coverNote = result.coverUrl || "";
         if (!draft.slug && result.suggestedSlug) draft.slug = result.suggestedSlug;
         render();
+        if (result.needs_manual) {
+          showSuccess(result.unavailable || "Заполните поля вручную. Автоматический импорт для этого источника пока недоступен.");
+          return;
+        }
         showSuccess("Метаданные импортированы. Проверьте поля и сохраните публикацию.");
       }).catch(showError);
     });
@@ -268,13 +272,17 @@
     });
     panel.querySelectorAll("[data-delete]").forEach(function (button) {
       button.addEventListener("click", function () {
-        api("/api/publications/" + button.getAttribute("data-delete"), { method: "DELETE" }).then(reload).catch(showError);
+        api("/api/publications/" + button.getAttribute("data-delete"), { method: "DELETE" }).then(function () {
+          return reload().then(function () { showSuccess("Публикация удалена."); });
+        }).catch(showError);
       });
     });
     panel.querySelectorAll("[data-unpublish]").forEach(function (button) {
       button.addEventListener("click", function () {
         var item = state.publications.find(function (entry) { return entry.id === button.getAttribute("data-unpublish"); });
-        api("/api/publications/" + item.id, { method: "PUT", json: Object.assign({}, item, { status: "draft" }) }).then(reload).catch(showError);
+        api("/api/publications/" + item.id, { method: "PUT", json: Object.assign({}, item, { status: "draft" }) }).then(function () {
+          return reload().then(function () { showSuccess("Публикация снята с публикации."); });
+        }).catch(showError);
       });
     });
   }

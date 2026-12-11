@@ -10,11 +10,11 @@ import {
   rebuild,
   saveRecord
 } from "../lib/content.js";
-import { importPublication } from "../lib/import.js";
 import { articleMain } from "../lib/html.js";
 import { applyShell } from "../lib/shell.js";
 import { SYSTEM_PAGES } from "../lib/defaults.js";
 import { login, logout } from "../lib/access.js";
+import { importFromUrl, listSources } from "../lib/sources.js";
 
 function json(body, status = 200) {
   return Response.json(body, { status, headers: { "cache-control": "no-store" } });
@@ -41,9 +41,11 @@ export async function onRequest(context) {
   if (method === "GET" && resource === "session") return json({ email: context.data.admin });
   if (method === "GET" && resource === "content") return json(await loadState(env));
 
+  if (method === "GET" && resource === "sources") return json({ sources: listSources() });
+
   if (method === "POST" && resource === "import") {
     const body = await request.json().catch(() => null);
-    const result = await importPublication(body?.url);
+    const result = await importFromUrl(body?.url);
     if (result.error) return json(result, 400);
     return json(result);
   }
