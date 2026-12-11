@@ -13,8 +13,7 @@ binding = "DB"
 database_name = "project-studio-design"
 database_id = "ccac9f63-f5cf-4055-98d4-652fc6568e07"
 
-# Optional R2 media bucket. Local `wrangler pages dev` uses a persisted simulator.
-# Production still requires the Pages MEDIA binding to be attached in the dashboard.
-[[r2_buckets]]
-binding = "MEDIA"
-bucket_name = "project-studio-design-media"
+# R2 is not declared here. Pages production deploy fails if wrangler.toml names
+# a bucket that does not exist in the account. Attach MEDIA in the dashboard
+# when the bucket exists. Local media simulation:
+# npx wrangler pages dev . --r2 MEDIA=project-studio-design-media --persist-to .wrangler/state

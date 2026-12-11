@@ -14,7 +14,9 @@ Cloudflare Access / Zero Trust для CMS не требуется.
 2. R2 для обложек и изображений в статьях.
    Binding: MEDIA → bucket (например project-studio-design-media).
    Без MEDIA текстовая CMS работает, но /api/media вернёт 503.
-   В wrangler.toml уже указан [[r2_buckets]] binding = "MEDIA" для локального pages dev.
+   В wrangler.toml binding MEDIA не указан: выкладка Pages падает, если бакета
+   с таким именем в аккаунте нет. Для локального симулятора:
+   npx wrangler pages dev . --r2 MEDIA=project-studio-design-media --persist-to .wrangler/state
 
 3. Workers & Pages → проект сайта → Settings → Functions.
    Binding:
