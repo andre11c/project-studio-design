@@ -36,6 +36,35 @@ function htmlResponse(body, status = 200) {
   });
 }
 
+function isNotFoundAlias(path) {
+  return path === "/404" || path === "/404/" || path === "/404.html";
+}
+
+function notFoundResponse(html) {
+  return new Response(html, {
+    status: 404,
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store",
+      "x-robots-tag": "noindex",
+      "x-content-type-options": "nosniff"
+    }
+  });
+}
+
+async function loadNotFoundHtml(env, request) {
+  if (!env.ASSETS) return "";
+  const url = new URL(request.url);
+  let response = await env.ASSETS.fetch(new URL("/404.html", url), { redirect: "manual" });
+  if (response.status >= 300 && response.status < 400) {
+    const location = response.headers.get("location");
+    if (!location) return "";
+    response = await env.ASSETS.fetch(new URL(location, url));
+  }
+  if (!response.ok) return "";
+  return absoluteMeta(await response.text(), url.origin);
+}
+
 export async function onRequest(context) {
   const { request, env } = context;
   const url = new URL(request.url);
@@ -69,6 +98,11 @@ export async function onRequest(context) {
     return context.next();
   }
 
+  if (method === "GET" && isNotFoundAlias(path)) {
+    const html = await loadNotFoundHtml(env, request);
+    if (html) return notFoundResponse(html);
+  }
+
   const pagePath = path === "/" || path.endsWith("/");
   if (request.method === "GET" && pagePath && env.DB) {
     try {
@@ -80,20 +114,12 @@ export async function onRequest(context) {
   }
 
   const response = await context.next();
-  if (response.status === 404 && method === "GET" && !path.startsWith("/api") && !path.startsWith("/admin") && !path.startsWith("/media/") && !/\.[a-z0-9]+$/i.test(path)) {
+  const missingPage = response.status === 404 && !/\.[a-z0-9]+$/i.test(path);
+  const prettyNotFound = isNotFoundAlias(path) && response.status >= 300 && response.status < 400;
+  if ((missingPage || prettyNotFound) && method === "GET" && !path.startsWith("/api") && !path.startsWith("/admin") && !path.startsWith("/media/")) {
     try {
-      const missing = env.ASSETS ? await env.ASSETS.fetch(new URL("/404.html", request.url)) : null;
-      if (missing?.ok) {
-        const html = absoluteMeta(await missing.text(), url.origin);
-        return new Response(html, {
-          status: 404,
-          headers: {
-            "content-type": "text/html; charset=utf-8",
-            "cache-control": "no-store",
-            "x-robots-tag": "noindex"
-          }
-        });
-      }
+      const html = await loadNotFoundHtml(env, request);
+      if (html) return notFoundResponse(html);
     } catch {
       /* Оставляем ответ платформы, если файл 404 недоступен. */
     }
