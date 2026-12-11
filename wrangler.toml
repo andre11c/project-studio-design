@@ -2,3 +2,9 @@
 name = "project-studio-design"
 compatibility_date = "2026-12-10"
 pages_build_output_dir = "."
+
+# Existing D1 database. This binding does not create the database or run SQL.
+[[d1_databases]]
+binding = "DB"
+database_name = "project-studio-design"
+database_id = "ccac9f63-f5cf-4055-98d4-652fc6568e07"
