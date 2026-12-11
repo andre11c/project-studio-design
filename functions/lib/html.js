@@ -52,7 +52,7 @@ function sectionMap() {
     ["/publications/", "Публикации", "Статьи и заметки. Если лента пустая, текста ещё нет."],
     ["/media/", "Медиа", "Официальные внешние площадки проекта."],
     ["/contacts/", "Контакты", "Почта и площадки. Формы отправки на сайте нет."],
-    ["/studio-hash/", "Studio Hash", "Игровая единица проекта. Не деньги и не раздел публикаций."]
+    ["/studio-hash/", "Studio Hash Clicker", "Каталог кликера на сайте: баланс, мощность клика и одно улучшение."]
   ];
   return `<ol class="index-list">${items.map((item, index) => `<li><a href="${item[0]}"><span class="num">${number(index + 1)}</span><span><span class="index-list__title">${item[1]}</span><span class="index-list__text">${item[2]}</span></span></a></li>`).join("")}</ol>`;
 }
@@ -78,6 +78,7 @@ export function homeMain(state) {
       <p class="prose prose--follow">${escapeHtml(page.intro)}</p>
       <div class="actions">
         <a class="btn" href="/about/">О проекте</a>
+        <a class="btn btn--quiet" href="/studio-hash/">Studio Hash Clicker</a>
         <a class="btn btn--quiet" href="/directions/">Направления →</a>
       </div>
     </div>
@@ -96,7 +97,7 @@ export function homeMain(state) {
     <ol class="index-list">${directions.map((item, index) => `<li><a href="/directions/${escapeHtml(item.slug)}/"><span class="num">${number(index + 1)}</span><span><span class="index-list__title">${escapeHtml(item.title)}</span><span class="index-list__text">${escapeHtml(item.summary)}</span></span></a></li>`).join("")}</ol>
   </div></section>
   <section class="block band"><div class="wrap"><div class="section-head"><p class="kicker">03 — Продукты</p><h2>${escapeHtml(page.productsTitle)}</h2><p>${escapeHtml(page.productsNote)}</p></div>
-    <div class="cards">${products.map((item, index) => `<article class="card"><p class="meta"><span class="num">${number(index + 1)}</span><span>${escapeHtml(item.category)}</span></p><h3>${escapeHtml(item.name)}</h3><p class="status">${escapeHtml(item.status)}</p><p>${escapeHtml(item.summary)}</p>${item.href ? external(item.href, item.linkLabel || "Открыть") : `<p class="status">Публичной ссылки нет</p>`}</article>`).join("")}</div>
+    <div class="cards">${products.map((item, index) => `<article class="card"><p class="meta"><span class="num">${number(index + 1)}</span><span>${escapeHtml(item.category)}</span></p><h3>${escapeHtml(item.name)}</h3><p class="status">${escapeHtml(item.status)}</p><p>${escapeHtml(item.summary)}</p>${item.href ? external(item.href, item.linkLabel || "Открыть") : `<p class="status">Публичной ссылки нет</p>`}</article>`).join("")}${clickerCard(products.length + 1)}</div>
   </div></section>
   <section class="block"><div class="wrap"><div class="section-head"><p class="kicker">04 — Публикации</p><h2>${escapeHtml(page.publicationsTitle)}</h2><p>${escapeHtml((() => {
     const latest = publishedByRecency(state).slice(0, 3);
@@ -110,7 +111,11 @@ export function homeMain(state) {
   })()}</div></section>
   <section class="block band"><div class="wrap"><div class="section-head"><p class="kicker">05 — Площадки</p><h2>${escapeHtml(page.mediaTitle)}</h2><p>${escapeHtml(page.mediaNote)}</p></div>${platformList(platforms)}</div></section>
   <section class="block"><div class="wrap"><div class="section-head"><p class="kicker">06 — Разделы</p><h2>Где что находится</h2><p>Отдельного раздела документации на сайте нет: описание проекта, направления, продукты и тексты лежат на этих страницах.</p></div>${sectionMap()}</div></section>
-  <section class="block band"><div class="wrap hash-note"><p class="kicker">Studio Hash</p><p class="hash-note__value" data-studio-hash-total>…</p><p>Игровая единица проекта, Balance of Independence. SH не является деньгами или криптовалютой.</p><p><a class="text-link" href="/studio-hash/">Открыть Studio Hash</a></p></div></section>`;
+  <section class="block band"><div class="wrap hash-note"><p class="kicker">Studio Hash Clicker</p><p class="hash-note__value" data-studio-hash-total>…</p><p>Общий баланс игровой единицы. Каталог кликера — отдельная страница, не блок внизу главной.</p><p><a class="text-link" href="/studio-hash/">Открыть каталог</a></p></div></section>`;
+}
+
+function clickerCard(index) {
+  return `<article class="card"><p class="meta"><span class="num">${number(index)}</span><span>Игра на сайте</span></p><h3>Studio Hash Clicker</h3><p class="status">Каталог на сайте · игровая единица</p><p>Личный и общий баланс SH, мощность клика и покупка следующего уровня. SH не является деньгами или криптовалютой.</p><p><a class="text-link" href="/studio-hash/">Открыть каталог</a></p></article>`;
 }
 
 function platformList(platforms) {
@@ -146,7 +151,7 @@ export function productsMain(state) {
   const items = state.products.filter((item) => item.visibility !== "hidden" && item.status !== "hidden");
   return `${crumbs([["/", "Главная"], ["/products/", "Продукты"]])}
     <header class="wrap page-hero"><p class="kicker">Продукты</p><h1>${escapeHtml(page.title)}</h1><p class="lede">${escapeHtml(page.lede)}</p></header>
-    <section class="block band"><div class="wrap"><div class="cards">${items.map((item, index) => `<article class="card"><p class="meta"><span class="num">${number(index + 1)}</span><span>${escapeHtml(item.category)}</span></p><h3>${escapeHtml(item.name)}</h3><p class="status">${escapeHtml(item.status)}</p><p>${escapeHtml(item.summary)}</p>${item.href ? external(item.href, item.linkLabel || "Открыть") : `<p class="status">Публичной ссылки нет</p>`}</article>`).join("")}</div><p class="follow"><a class="text-link" href="/directions/software-development/">Направление Software Development</a></p></div></section>`;
+    <section class="block band"><div class="wrap"><div class="cards">${items.map((item, index) => `<article class="card"><p class="meta"><span class="num">${number(index + 1)}</span><span>${escapeHtml(item.category)}</span></p><h3>${escapeHtml(item.name)}</h3><p class="status">${escapeHtml(item.status)}</p><p>${escapeHtml(item.summary)}</p>${item.href ? external(item.href, item.linkLabel || "Открыть") : `<p class="status">Публичной ссылки нет</p>`}</article>`).join("")}${clickerCard(items.length + 1)}</div><p class="follow"><a class="text-link" href="/directions/software-development/">Направление Software Development</a></p></div></section>`;
 }
 
 export function publicationsMain(state) {

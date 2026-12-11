@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Studio Hash — Project Studio Design</title>
-  <meta name="description" content="Studio Hash — игровая единица Project Studio Design. Общий баланс независимости проекта. Это не деньги и не криптовалюта.">
+  <title>Studio Hash Clicker — Project Studio Design</title>
+  <meta name="description" content="Каталог Studio Hash Clicker: личный и общий баланс, мощность клика и улучшение уровня. SH — игровая единица, не деньги и не криптовалюта.">
   <link rel="canonical" href="/studio-hash/">
   <meta name="theme-color" content="#111317">
-  <meta property="og:title" content="Studio Hash — Project Studio Design">
-  <meta property="og:description" content="Studio Hash — игровая единица Project Studio Design. Общий баланс независимости проекта.">
+  <meta property="og:title" content="Studio Hash Clicker — Project Studio Design">
+  <meta property="og:description" content="Каталог Studio Hash Clicker: баланс, мощность клика и улучшение. SH — игровая единица проекта.">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="ru_RU">
   <meta property="og:site_name" content="Project Studio Design">
@@ -19,7 +19,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="/assets/og.png">
   <link rel="icon" href="/assets/brand/mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/css/site.css?v=5">
+  <link rel="stylesheet" href="/css/site.css?v=7">
   <script>
     (function () {
       document.documentElement.classList.add("js");
@@ -45,7 +45,7 @@
         </span>
       </a>
       <nav class="nav" id="site-nav" data-nav aria-label="Основная навигация">
-        <a href="/">Главная</a><a href="/about/">О проекте</a><a href="/directions/">Направления</a><a href="/products/">Продукты</a><a href="/publications/">Публикации</a><a href="/studio-hash/" aria-current="page">Studio Hash</a><a href="/media/">Медиа</a><a href="/contacts/">Контакты</a>
+        <a href="/">Главная</a><a href="/about/">О проекте</a><a href="/directions/">Направления</a><a href="/products/">Продукты</a><a href="/publications/">Публикации</a><a href="/studio-hash/" aria-current="page">Clicker</a><a href="/media/">Медиа</a><a href="/contacts/">Контакты</a>
       </nav>
       <div class="header__tools">
         <button type="button" class="tool-btn" data-theme-toggle aria-pressed="false">Тёмная</button>
@@ -55,29 +55,52 @@
   </header>
   <main id="content">
     <header class="wrap page-hero">
-      <p class="kicker">Игровая единица проекта</p>
-      <h1>Studio Hash</h1>
-      <p class="lede">Studio Hash Balance — Balance of Independence. Общий накопленный объём SH показывает игровую активность проекта.</p>
+      <p class="kicker">Каталог</p>
+      <h1>Studio Hash Clicker</h1>
+      <p class="lede">Клик начисляет SH. Улучшение увеличивает мощность следующего клика. Общий баланс — Studio Hash Balance, Balance of Independence.</p>
     </header>
     <section class="block">
-      <div class="wrap hash-board" data-studio-hash>
+      <div class="wrap hash-catalog" data-studio-hash>
+        <div class="hash-board">
+          <div>
+            <p class="kicker">Общий баланс</p>
+            <p class="hash-figure" data-hash-global>…</p>
+            <p class="prose">Сумма подтверждённых сервером начислений всех участников. Покупка улучшения тратит только личный баланс.</p>
+          </div>
+          <dl class="hash-metrics">
+            <div><dt>Личный баланс</dt><dd><span data-hash-balance>…</span> SH</dd></div>
+            <div><dt>Мощность клика</dt><dd><span data-hash-power>…</span> SH</dd></div>
+            <div><dt>Уровень</dt><dd data-hash-level>…</dd></div>
+          </dl>
+          <div class="hash-actions">
+            <button type="button" class="btn" data-hash-click>Начислить SH</button>
+          </div>
+          <p class="notice" data-hash-status hidden></p>
+        </div>
+        <div class="hash-upgrades">
+          <div class="section-head">
+            <p class="kicker">Улучшения</p>
+            <h2>Что можно купить</h2>
+            <p>В серверной экономике сейчас одно улучшение. Список ниже строится по ответу сервера, без отдельных выдуманных позиций.</p>
+          </div>
+          <div data-hash-upgrades></div>
+        </div>
+      </div>
+    </section>
+    <section class="block band">
+      <div class="wrap detail">
         <div>
-          <p class="kicker">Общий баланс</p>
-          <p class="hash-figure" data-hash-global>…</p>
-          <p class="prose">Сумма подтверждённых сервером начислений. Покупка улучшений уменьшает личный баланс и не уменьшает общий.</p>
+          <h2>Как устроена механика</h2>
+          <p>Каждый клик добавляет текущую мощность и к личному балансу, и к общему Studio Hash Balance. Начальная мощность — 1 SH за клик, уровень начинается с нуля. Начисление проверяет сервер: браузер не задаёт баланс и мощность.</p>
         </div>
-        <dl class="hash-metrics">
-          <div><dt>Личный баланс</dt><dd data-hash-balance>…</dd></div>
-          <div><dt>Мощность клика</dt><dd data-hash-power>…</dd></div>
-          <div><dt>Уровень</dt><dd data-hash-level>…</dd></div>
-        </dl>
-        <p>Следующее улучшение: <strong data-hash-cost>…</strong></p>
-        <div class="hash-actions">
-          <button type="button" class="btn" data-hash-click>Начислить SH</button>
-          <button type="button" class="btn btn--quiet" data-hash-upgrade>Улучшить клик</button>
+        <div>
+          <h2>Улучшение мощности</h2>
+          <p>Покупка поднимает уровень на 1 и добавляет 1 SH к каждому следующему клику. Стоимость следующего уровня — округление 100 × 1,65 в степени текущего уровня. Повтор того же запроса не покупает улучшение дважды.</p>
         </div>
-        <p class="notice" data-hash-status hidden></p>
-        <p class="prose">SH — игровая единица Project Studio Design. Это не криптовалюта, не деньги, не инвестиция и не финансовое обязательство. Регистрация не нужна: прогресс хранится на сервере и привязан к анонимному идентификатору в браузере.</p>
+        <div>
+          <h2>Что такое SH</h2>
+          <p>Studio Hash — внутренняя игровая единица Project Studio Design. Это не криптовалюта, не деньги, не инвестиция и не финансовое обязательство. Регистрация не нужна: прогресс хранится на сервере и привязан к анонимному идентификатору в браузере.</p>
+        </div>
       </div>
     </section>
   </main>
@@ -90,7 +113,7 @@
       <div>
         <strong>Разделы</strong>
         <ul>
-          <li><a href="/about/">О проекте</a></li><li><a href="/directions/">Направления</a></li><li><a href="/products/">Продукты</a></li><li><a href="/publications/">Публикации</a></li><li><a href="/studio-hash/">Studio Hash</a></li><li><a href="/media/">Медиа</a></li><li><a href="/contacts/">Контакты</a></li>
+          <li><a href="/about/">О проекте</a></li><li><a href="/directions/">Направления</a></li><li><a href="/products/">Продукты</a></li><li><a href="/publications/">Публикации</a></li><li><a href="/studio-hash/">Clicker</a></li><li><a href="/media/">Медиа</a></li><li><a href="/contacts/">Контакты</a></li>
         </ul>
       </div>
       <div>
@@ -104,6 +127,6 @@
     </div>
   </footer>
   <script src="/js/site.js?v=5"></script>
-  <script src="/js/studio-hash.js"></script>
+  <script src="/js/studio-hash.js?v=3"></script>
 </body>
 </html>

@@ -87,7 +87,18 @@ function publicState(player, globals) {
     clickPower: clickPower(level),
     upgradeCost: next,
     globalBalance: globals.total,
-    players: globals.players
+    players: globals.players,
+    upgrades: [
+      {
+        id: "click-power",
+        title: "Мощность клика",
+        effect: "Каждый купленный уровень добавляет 1 SH к следующему клику.",
+        level,
+        clickPower: clickPower(level),
+        nextClickPower: next == null ? null : clickPower(level + 1),
+        cost: next
+      }
+    ]
   };
 }
 

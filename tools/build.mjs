@@ -25,7 +25,7 @@ const nav = [
   ["/directions/", "Направления"],
   ["/products/", "Продукты"],
   ["/publications/", "Публикации"],
-  ["/studio-hash/", "Studio Hash"],
+  ["/studio-hash/", "Clicker"],
   ["/media/", "Медиа"],
   ["/contacts/", "Контакты"]
 ];

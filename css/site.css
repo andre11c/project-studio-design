@@ -1003,10 +1003,15 @@ button {
   line-height: 0.95;
 }
 
+.hash-catalog {
+  display: grid;
+  gap: 1.25rem;
+}
+
 .hash-board {
   display: grid;
   gap: 1.25rem;
-  max-width: 46rem;
+  max-width: none;
   padding: 1.35rem;
   background: #111317;
   color: #f3f5f8;
@@ -1066,14 +1071,59 @@ button {
   color: #f3f5f8;
 }
 
-.hash-board .btn:disabled {
+.hash-board .btn:disabled,
+.hash-upgrade .btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
 
+.hash-upgrade .btn {
+  justify-self: start;
+  width: auto;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.hash-upgrades .section-head p:last-child {
+  max-width: 40rem;
+}
+
+.hash-upgrade {
+  display: grid;
+  gap: 0.85rem;
+  padding: 1.25rem;
+  background: #111317;
+  color: #f3f5f8;
+  border: 1px solid #2b313b;
+}
+
+.hash-upgrade .kicker,
+.hash-upgrade dt {
+  color: #9aa4b4;
+}
+
+.hash-upgrade p {
+  margin: 0;
+  max-width: 40rem;
+}
+
+.hash-upgrade dl {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.85rem;
+  margin: 0;
+}
+
+.hash-upgrade dd {
+  margin: 0.2rem 0 0;
+  font-family: var(--mono);
+  font-size: 1.15rem;
+}
+
 @media (max-width: 720px) {
-  .hash-metrics {
-    grid-template-columns: 1fr;
+  .hash-metrics,
+  .hash-upgrade dl {
+    grid-template-columns: 1fr 1fr;
   }
 }
 
