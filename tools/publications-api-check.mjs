@@ -20,6 +20,7 @@ registerHooks({
 
 const { publicationFrom, slugFromTitle, loadState, saveRecord } = await import("../functions/lib/content.js");
 const { onRequest } = await import("../functions/api/[[path]].js");
+const { resolveApiRoute } = await import("../functions/lib/api-route.js");
 const { authorize, isPublicAuthApi } = await import("../functions/lib/access.js");
 
 const failures = [];
@@ -172,7 +173,7 @@ function mockEnv() {
   };
 }
 
-async function callPublications(env, { method, path, body, admin = true }) {
+async function callPublications(env, { method, path, body, admin = true, paramsPath }) {
   const headers = {
     Origin: "https://example.test",
     "X-PSD-Request": "1",
@@ -184,15 +185,26 @@ async function callPublications(env, { method, path, body, admin = true }) {
     headers,
     body: body === undefined ? undefined : JSON.stringify(body)
   });
-  const parts = path.replace(/^\/api\//, "").split("/").filter(Boolean);
+  const parts = path.replace(/^\/api\//, "").replace(/\/$/, "").split("/").filter(Boolean);
   const context = {
     request,
     env,
-    params: { path: parts },
+    // Allow tests to simulate broken/missing Cloudflare params.path (Production failure mode).
+    params: { path: paramsPath === undefined ? parts : paramsPath },
     data: admin ? { admin: "Администратор" } : {}
   };
   return onRequest(context);
 }
+
+// --- Routing diagnosis (Production: "Операция не найдена.") ---
+const routeOk = resolveApiRoute(new Request("https://x/api/publications"), { path: undefined });
+check("route from URL when params missing", routeOk.resource === "publications" && !routeOk.id);
+const routeSlash = resolveApiRoute(new Request("https://x/api/publications/"), { path: [] });
+check("route trailing slash", routeSlash.resource === "publications" && !routeSlash.id);
+const routeStringParam = resolveApiRoute(new Request("https://x/api/publications"), { path: "publications" });
+check("route string param", routeStringParam.resource === "publications");
+const routePreview = resolveApiRoute(new Request("https://x/api/publications/preview/preview"), {});
+check("route preview parts", routePreview.resource === "publications" && routePreview.id === "preview" && routePreview.action === "preview");
 
 const env = mockEnv();
 const postRes = await callPublications(env, {
@@ -237,7 +249,54 @@ const dup = await callPublications(env, {
 });
 check("api POST duplicate slug → 409", dup.status === 409);
 
-// document known 400 catalog for operators
+// Production failure mode: empty/missing params.path must still create via URL.
+const brokenParamsEnv = mockEnv();
+const brokenParamsRes = await callPublications(brokenParamsEnv, {
+  method: "POST",
+  path: "/api/publications",
+  body: cmsCreatePayload({ status: "draft", slug: "routing-fallback-test" }),
+  paramsPath: undefined
+});
+const brokenParamsJson = await brokenParamsRes.json();
+check(
+  "api POST with missing params.path → create not unknown_operation",
+  brokenParamsRes.status === 200 && brokenParamsJson.ok && brokenParamsJson.id
+);
+
+const emptyParamsRes = await callPublications(mockEnv(), {
+  method: "POST",
+  path: "/api/publications",
+  body: cmsCreatePayload({ status: "draft", slug: "routing-empty-params" }),
+  paramsPath: []
+});
+check("api POST with empty params.path → create", emptyParamsRes.status === 200 && (await emptyParamsRes.json()).ok);
+
+const unknownRes = await callPublications(env, {
+  method: "POST",
+  path: "/api/publications/nope/extra",
+  body: cmsCreatePayload({ status: "draft", slug: "nope-extra" })
+});
+const unknownJson = await unknownRes.json();
+check(
+  "unknown publication operation → 404 unknown_operation",
+  unknownRes.status === 404
+  && unknownJson.code === "unknown_operation"
+  && unknownJson.error === "Операция не найдена."
+  && unknownJson.resource === "publications"
+  && unknownJson.method === "POST"
+);
+
+const noOpField = await callPublications(mockEnv(), {
+  method: "POST",
+  path: "/api/publications",
+  body: cmsCreatePayload({ status: "published", slug: "no-operation-field" })
+});
+check(
+  "create without operation field in JSON body → 200",
+  noOpField.status === 200 && (await noOpField.json()).ok
+);
+
+// document known 400 catalog for operators (validation — distinct from unknown_operation)
 const catalog = [
   publicationFrom({ title: "", summary: "s", slug: "x" }, "c1").error,
   publicationFrom({ title: "t", summary: "", slug: "x" }, "c2").error,

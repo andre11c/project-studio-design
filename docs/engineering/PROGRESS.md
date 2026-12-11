@@ -8,16 +8,11 @@ Updated: 2026-12-11
 
 ## Completed
 
-- Auth recovery, publication pipeline, adapters, engagement, security audit 1.2.
-- **Deployment rehearsal 1.3:**
-  - Investigated `POST /api/publications` 400 contract vs CMS payload.
-  - Hardened `publicationFrom` (whitespace sourceUrl, clearer 400 catalog).
-  - PUT preserves position when client omits it.
-  - Regression: `tools/publications-api-check.mjs` (empty slug + Russian title).
-  - Isolated D1 rehearsal: `tools/d1-engagement-rehearsal.mjs` (node:sqlite, not Production).
-  - View path canonicalization so trailing-slash variants still count for real visitors.
-  - `docs/engineering/PRODUCTION-DEPLOYMENT-CHECKLIST.md`
-  - `docs/engineering/PRODUCTION-SMOKE.md`
+- Auth recovery, publication pipeline, adapters, engagement, security audit 1.2, deploy rehearsal 1.3.
+- **API routing diagnosis 1.5:**
+  - Production `{ error: "Операция не найдена." }` traced to API catch-all (route not matched), not slug validation.
+  - URL-authoritative `resolveApiRoute` + richer `unknown_operation` payload.
+  - Docs: `API-ROUTING-DIAGNOSIS.md`; regressions for missing `params.path`.
 
 ## Next (needs permission)
 

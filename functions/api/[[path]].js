@@ -18,6 +18,7 @@ import { importFromUrl, listSources } from "../lib/sources.js";
 import { createComment, deleteComment, deleteCommentsForPublication, listComments, moderateComment } from "../lib/comments.js";
 import { getSiteViewStats, recordSiteView } from "../lib/views.js";
 import { readJsonLimited } from "../lib/guards.js";
+import { resolveApiRoute } from "../lib/api-route.js";
 
 function json(body, status = 200) {
   return Response.json(body, { status, headers: { "cache-control": "no-store" } });
@@ -34,8 +35,8 @@ function text(value, max) {
 
 export async function onRequest(context) {
   const { request, env } = context;
-  const parts = [].concat(context.params.path || []).filter(Boolean);
-  const [resource, id, action] = parts;
+  const route = resolveApiRoute(request, context.params || {});
+  const { resource, id, action, pathname } = route;
   const method = request.method.toUpperCase();
 
   if (method === "POST" && resource === "login") return login(request, env);
@@ -332,5 +333,15 @@ export async function onRequest(context) {
     return json({ error: "Основной продукт нельзя удалить. Его можно скрыть." }, 403);
   }
 
-  return json({ error: "Операция не найдена." }, 404);
+  // Catch-all: request reached the API function but no method/resource/id/action branch matched.
+  // Not a publicationFrom validation error (those return specific Russian messages with HTTP 400).
+  return json({
+    error: "Операция не найдена.",
+    code: "unknown_operation",
+    method,
+    path: pathname,
+    resource: resource || null,
+    id: id || null,
+    action: action || null
+  }, 404);
 }
